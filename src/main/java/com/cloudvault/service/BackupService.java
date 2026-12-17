@@ -33,6 +33,8 @@ public class BackupService {
 
     // CREATE CLOUD BACKUP
 
+    // CREATE AND AUTOMATICALLY VERIFY CLOUD BACKUP
+
     public BackupMetadata createBackup(
             String originalStorageId,
             String sha256Hash) throws IOException {
@@ -43,10 +45,42 @@ public class BackupService {
 
         String backupId = originalStorageId;
 
-        cloudStorage.backupFile(originalStorageId);
-
         try {
 
+            // Step 1: Upload backup
+            cloudStorage.backupFile(originalStorageId);
+
+            // Step 2: Confirm backup exists
+            if (!cloudStorage.backupFileExists(backupId)) {
+                throw new IllegalStateException(
+                        "Backup upload failed: cloud backup not found"
+                );
+            }
+
+            // Step 3: Download backup for verification
+            byte[] backupContent =
+                    cloudStorage.downloadBackupFile(backupId);
+
+            // Step 4: Calculate backup SHA-256
+            String backupHash;
+
+            try {
+                backupHash = calculateHash(backupContent);
+            } catch (NoSuchAlgorithmException exception) {
+                throw new IllegalStateException(
+                        "SHA-256 algorithm unavailable",
+                        exception
+                );
+            }
+
+            // Step 5: Compare original and backup hashes
+            if (!backupHash.equalsIgnoreCase(sha256Hash)) {
+                throw new IllegalStateException(
+                        "Backup integrity verification failed"
+                );
+            }
+
+            // Step 6: Save metadata only after successful verification
             BackupMetadata metadata = new BackupMetadata(
                     originalStorageId,
                     backupId,
@@ -57,7 +91,12 @@ public class BackupService {
 
         } catch (RuntimeException exception) {
 
-            cloudStorage.deleteBackup(backupId);
+            // Clean up failed backup
+            try {
+                cloudStorage.deleteBackup(backupId);
+            } catch (RuntimeException cleanupException) {
+                exception.addSuppressed(cleanupException);
+            }
 
             throw exception;
         }

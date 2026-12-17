@@ -61,11 +61,19 @@ public class B2ObjectStorageService {
 
     public void backupFile(String storageId) {
 
+        HeadObjectResponse originalMetadata = primaryClient.headObject(
+                HeadObjectRequest.builder()
+                        .bucket(primaryBucket)
+                        .key(storageId)
+                        .build()
+        );
+
         byte[] content = downloadFile(storageId);
 
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(backupBucket)
                 .key(storageId)
+                .contentType(originalMetadata.contentType())
                 .build();
 
         backupClient.putObject(
@@ -89,12 +97,25 @@ public class B2ObjectStorageService {
 
     public void restoreFile(String storageId) {
 
+        HeadObjectResponse backupMetadata = backupClient.headObject(
+                HeadObjectRequest.builder()
+                        .bucket(backupBucket)
+                        .key(storageId)
+                        .build()
+        );
+
         byte[] content = downloadBackupFile(storageId);
+
+        String contentType = backupMetadata.contentType();
+
+        if (contentType == null || contentType.isBlank()) {
+            contentType = "application/octet-stream";
+        }
 
         uploadFile(
                 storageId,
                 content,
-                "application/octet-stream"
+                contentType
         );
     }
 
