@@ -31,7 +31,7 @@ public class UserAccount {
     @Column(nullable = false)
     private LocalDateTime createdAt;
 
-    protected UserAccount() {
+    public UserAccount() {
     }
 
     @PrePersist

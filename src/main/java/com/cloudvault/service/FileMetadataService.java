@@ -1,12 +1,14 @@
 package com.cloudvault.service;
 
 import com.cloudvault.entity.FileMetadata;
+import com.cloudvault.entity.UserAccount;
 import com.cloudvault.repository.FileMetadataRepository;
 
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 @Service
 public class FileMetadataService {
@@ -17,15 +19,22 @@ public class FileMetadataService {
         this.repository = repository;
     }
 
+    @Transactional
     public FileMetadata saveNewVersion(
             String filename,
             String storageId,
             String contentType,
             Long fileSize,
-            String sha256Hash) {
+            String sha256Hash,
+            UserAccount owner) {
+
+        Objects.requireNonNull(owner, "File owner is required");
 
         List<FileMetadata> versions =
-                repository.findVersionsByFilename(filename);
+                repository.findVersionsByFilenameAndOwnerId(
+                        filename,
+                        owner.getId()
+                );
 
         int nextVersion = versions.isEmpty()
                 ? 1
@@ -40,16 +49,31 @@ public class FileMetadataService {
                 nextVersion
         );
 
+        metadata.setOwner(owner);
+
         return repository.save(metadata);
     }
 
-    public List<FileMetadata> getAllFiles() {
-        return repository.findAll(
-                Sort.by(Sort.Direction.DESC, "uploadedAt")
+    @Transactional(readOnly = true)
+    public List<FileMetadata> getAllFiles(UserAccount owner) {
+
+        Objects.requireNonNull(owner, "File owner is required");
+
+        return repository.findAllByOwner_IdOrderByUploadedAtDesc(
+                owner.getId()
         );
     }
 
-    public List<FileMetadata> getFileVersions(String filename) {
-        return repository.findVersionsByFilename(filename);
+    @Transactional(readOnly = true)
+    public List<FileMetadata> getFileVersions(
+            String filename,
+            UserAccount owner) {
+
+        Objects.requireNonNull(owner, "File owner is required");
+
+        return repository.findVersionsByFilenameAndOwnerId(
+                filename,
+                owner.getId()
+        );
     }
 }

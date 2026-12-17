@@ -1,6 +1,7 @@
 package com.cloudvault.entity;
-
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -28,6 +29,11 @@ public class FileMetadata {
 
     @Column(nullable = false)
     private LocalDateTime uploadedAt;
+
+    // File owner
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_id")
+    private UserAccount owner;
 
     protected FileMetadata() {
     }
@@ -66,6 +72,7 @@ public class FileMetadata {
 
     @PostLoad
     public void afterLoading() {
+
         if (versionNumber == null) {
             versionNumber = 1;
         }
@@ -101,5 +108,14 @@ public class FileMetadata {
 
     public LocalDateTime getUploadedAt() {
         return uploadedAt;
+    }
+
+    @JsonIgnore
+    public UserAccount getOwner() {
+        return owner;
+    }
+
+    public void setOwner(UserAccount owner) {
+        this.owner = owner;
     }
 }

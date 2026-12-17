@@ -1,6 +1,11 @@
 package com.cloudvault.controller;
 
 import com.cloudvault.entity.FileMetadata;
+import com.cloudvault.entity.UserAccount;
+
+import com.cloudvault.repository.FileMetadataRepository;
+import com.cloudvault.repository.UserAccountRepository;
+
 import com.cloudvault.service.FileMetadataService;
 import com.cloudvault.service.FileStorageService;
 import com.cloudvault.service.FileIntegrityService;
@@ -13,45 +18,85 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
+import org.springframework.security.core.Authentication;
+
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.security.NoSuchAlgorithmException;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/files")
 public class FileController {
 
     private final FileStorageService storageService;
-
     private final FileMetadataService metadataService;
-
     private final FileIntegrityService integrityService;
-
     private final BackupService backupService;
+    private final FileMetadataRepository fileMetadataRepository;
+    private final UserAccountRepository userAccountRepository;
 
     public FileController(
             FileStorageService storageService,
             FileMetadataService metadataService,
             FileIntegrityService integrityService,
-            BackupService backupService) {
+            BackupService backupService,
+            FileMetadataRepository fileMetadataRepository,
+            UserAccountRepository userAccountRepository) {
 
         this.storageService = storageService;
         this.metadataService = metadataService;
         this.integrityService = integrityService;
         this.backupService = backupService;
+        this.fileMetadataRepository = fileMetadataRepository;
+        this.userAccountRepository = userAccountRepository;
+    }
+
+    // RESOLVE AUTHENTICATED DATABASE USER
+
+    private UserAccount currentUser(Authentication authentication) {
+
+        return userAccountRepository
+                .findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.FORBIDDEN,
+                        "A registered user account is required for file operations"
+                ));
+    }
+
+    // VERIFY FILE OWNERSHIP
+
+    private FileMetadata requireOwnedFile(
+            String storageId,
+            Authentication authentication) {
+
+        UserAccount user = currentUser(authentication);
+
+        return fileMetadataRepository
+                .findByStorageIdAndOwner_Id(storageId, user.getId())
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "File not found"
+                ));
     }
 
     // UPLOAD FILE + AUTOMATIC CLOUD BACKUP
 
     @PostMapping("/upload")
     public ResponseEntity<Map<String, String>> uploadFile(
-            @RequestParam("file") MultipartFile file)
+            @RequestParam("file") MultipartFile file,
+            Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
+
+        UserAccount user = currentUser(authentication);
 
         String storageId = storageService.storeFile(file);
 
@@ -74,7 +119,8 @@ public class FileController {
                             storageId,
                             file.getContentType(),
                             file.getSize(),
-                            hash
+                            hash,
+                            user
                     );
 
             return ResponseEntity.ok(Map.of(
@@ -106,24 +152,30 @@ public class FileController {
         }
     }
 
-    // LIST ALL FILES
+    // LIST ONLY THE AUTHENTICATED USER'S FILES
 
     @GetMapping
-    public ResponseEntity<List<FileMetadata>> getAllFiles() {
+    public ResponseEntity<List<FileMetadata>> getAllFiles(
+            Authentication authentication) {
+
+        UserAccount user = currentUser(authentication);
 
         return ResponseEntity.ok(
-                metadataService.getAllFiles()
+                metadataService.getAllFiles(user)
         );
     }
 
-    // GET VERSION HISTORY
+    // GET ONLY THE AUTHENTICATED USER'S VERSION HISTORY
 
     @GetMapping("/versions")
     public ResponseEntity<List<FileMetadata>> getFileVersions(
-            @RequestParam String filename) {
+            @RequestParam String filename,
+            Authentication authentication) {
+
+        UserAccount user = currentUser(authentication);
 
         return ResponseEntity.ok(
-                metadataService.getFileVersions(filename)
+                metadataService.getFileVersions(filename, user)
         );
     }
 
@@ -131,7 +183,8 @@ public class FileController {
 
     @GetMapping("/{storageId}/verify")
     public ResponseEntity<Map<String, Object>> verifyFile(
-            @PathVariable String storageId)
+            @PathVariable String storageId,
+            Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
 
         if (!isValidStorageId(storageId)) {
@@ -142,6 +195,8 @@ public class FileController {
                     )
             );
         }
+
+        requireOwnedFile(storageId, authentication);
 
         Map<String, Object> result =
                 integrityService.verifyFile(storageId);
@@ -161,7 +216,8 @@ public class FileController {
 
     @GetMapping("/{storageId}/backup")
     public ResponseEntity<Map<String, Object>> getBackupDetails(
-            @PathVariable String storageId) {
+            @PathVariable String storageId,
+            Authentication authentication) {
 
         if (!isValidStorageId(storageId)) {
             return ResponseEntity.badRequest().body(
@@ -171,6 +227,8 @@ public class FileController {
                     )
             );
         }
+
+        requireOwnedFile(storageId, authentication);
 
         return ResponseEntity.ok(
                 backupService.getBackupDetails(storageId)
@@ -181,7 +239,8 @@ public class FileController {
 
     @GetMapping("/{storageId}/backup/verify")
     public ResponseEntity<Map<String, Object>> verifyBackup(
-            @PathVariable String storageId)
+            @PathVariable String storageId,
+            Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
 
         if (!isValidStorageId(storageId)) {
@@ -192,6 +251,8 @@ public class FileController {
                     )
             );
         }
+
+        requireOwnedFile(storageId, authentication);
 
         Map<String, Object> result =
                 backupService.verifyBackup(storageId);
@@ -215,7 +276,8 @@ public class FileController {
 
     @PostMapping("/{storageId}/restore")
     public ResponseEntity<Map<String, Object>> restoreFile(
-            @PathVariable String storageId)
+            @PathVariable String storageId,
+            Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
 
         if (!isValidStorageId(storageId)) {
@@ -226,6 +288,8 @@ public class FileController {
                     )
             );
         }
+
+        requireOwnedFile(storageId, authentication);
 
         Map<String, Object> result =
                 backupService.restoreFile(storageId);
@@ -251,11 +315,14 @@ public class FileController {
 
     @GetMapping("/{storageId}")
     public ResponseEntity<Resource> downloadFile(
-            @PathVariable String storageId) {
+            @PathVariable String storageId,
+            Authentication authentication) {
 
         if (!isValidStorageId(storageId)) {
             return ResponseEntity.badRequest().build();
         }
+
+        requireOwnedFile(storageId, authentication);
 
         if (!storageService.fileExists(storageId)) {
             return ResponseEntity.notFound().build();

@@ -15,6 +15,31 @@ public interface FileMetadataRepository
 
     Optional<FileMetadata> findByStorageId(String storageId);
 
+    // Find a file only if it belongs to the specified user.
+    Optional<FileMetadata> findByStorageIdAndOwner_Id(
+            String storageId,
+            UUID ownerId
+    );
+
+    // Retrieve all files belonging to one user.
+    List<FileMetadata> findAllByOwner_IdOrderByUploadedAtDesc(
+            UUID ownerId
+    );
+
+    // Retrieve versions belonging to one user.
+    @Query("""
+        SELECT f FROM FileMetadata f
+        WHERE LOWER(f.originalFilename) = LOWER(:filename)
+        AND f.owner.id = :ownerId
+        ORDER BY COALESCE(f.versionNumber, 1) DESC,
+                 f.uploadedAt DESC
+    """)
+    List<FileMetadata> findVersionsByFilenameAndOwnerId(
+            @Param("filename") String filename,
+            @Param("ownerId") UUID ownerId
+    );
+
+    // Legacy query retained for existing functionality.
     @Query("""
         SELECT f FROM FileMetadata f
         WHERE LOWER(f.originalFilename) = LOWER(:filename)
