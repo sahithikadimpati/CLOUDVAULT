@@ -1,5 +1,6 @@
 package com.cloudvault.controller;
 
+import com.cloudvault.entity.FileMetadata;
 import com.cloudvault.entity.UserAccount;
 
 import com.cloudvault.repository.FileMetadataRepository;
@@ -22,6 +23,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -75,12 +78,16 @@ class FileControllerOwnershipTest {
         lenient().when(user.getId())
                 .thenReturn(userId);
 
-        // User B does not own this file.
+        // User B does not own this file by default.
         lenient().when(fileMetadataRepository.findByStorageIdAndOwner_Id(
                 storageId,
                 userId
         )).thenReturn(Optional.empty());
     }
+
+    // ==========================================
+    // NEGATIVE OWNERSHIP TESTS
+    // ==========================================
 
     @Test
     void shouldBlockDownloadingAnotherUsersFile() {
@@ -103,7 +110,8 @@ class FileControllerOwnershipTest {
     }
 
     @Test
-    void shouldBlockIntegrityVerificationOfAnotherUsersFile() throws Exception {
+    void shouldBlockIntegrityVerificationOfAnotherUsersFile()
+            throws Exception {
 
         ResponseStatusException exception =
                 assertThrows(
@@ -143,7 +151,8 @@ class FileControllerOwnershipTest {
     }
 
     @Test
-    void shouldBlockVerificationOfAnotherUsersBackup() throws Exception {
+    void shouldBlockVerificationOfAnotherUsersBackup()
+            throws Exception {
 
         ResponseStatusException exception =
                 assertThrows(
@@ -163,7 +172,8 @@ class FileControllerOwnershipTest {
     }
 
     @Test
-    void shouldBlockRestoringAnotherUsersFile() throws Exception {
+    void shouldBlockRestoringAnotherUsersFile()
+            throws Exception {
 
         ResponseStatusException exception =
                 assertThrows(
@@ -200,5 +210,115 @@ class FileControllerOwnershipTest {
                 HttpStatus.FORBIDDEN,
                 exception.getStatusCode()
         );
+    }
+
+    // ==========================================
+    // POSITIVE OWNERSHIP TESTS
+    // ==========================================
+
+    @Test
+    void shouldAllowUserToListTheirOwnFiles() {
+
+        List<FileMetadata> files =
+                List.of(mock(FileMetadata.class));
+
+        when(metadataService.getAllFiles(user))
+                .thenReturn(files);
+
+        var response =
+                fileController.getAllFiles(authentication);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(files, response.getBody());
+
+        verify(metadataService).getAllFiles(user);
+    }
+
+    @Test
+    void shouldAllowUserToViewTheirOwnFileVersions() {
+
+        String filename = "document.pdf";
+
+        List<FileMetadata> versions =
+                List.of(mock(FileMetadata.class));
+
+        when(metadataService.getFileVersions(filename, user))
+                .thenReturn(versions);
+
+        var response =
+                fileController.getFileVersions(
+                        filename,
+                        authentication
+                );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(versions, response.getBody());
+
+        verify(metadataService).getFileVersions(filename, user);
+    }
+
+    @Test
+    void shouldAllowUserToDownloadTheirOwnFile()
+            throws Exception {
+
+        FileMetadata ownedFile = mock(FileMetadata.class);
+
+        when(fileMetadataRepository.findByStorageIdAndOwner_Id(
+                storageId,
+                userId
+        )).thenReturn(Optional.of(ownedFile));
+
+        byte[] fileContent =
+                "CloudVault test content".getBytes();
+
+        when(storageService.fileExists(storageId))
+                .thenReturn(true);
+
+        when(storageService.downloadFile(storageId))
+                .thenReturn(fileContent);
+
+        var response =
+                fileController.downloadFile(
+                        storageId,
+                        authentication
+                );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+
+        assertArrayEquals(
+                fileContent,
+                response.getBody().getInputStream().readAllBytes()
+        );
+
+        verify(storageService).downloadFile(storageId);
+    }
+
+    @Test
+    void shouldAllowUserToAccessTheirOwnBackupDetails() {
+
+        FileMetadata ownedFile = mock(FileMetadata.class);
+
+        when(fileMetadataRepository.findByStorageIdAndOwner_Id(
+                storageId,
+                userId
+        )).thenReturn(Optional.of(ownedFile));
+
+        Map<String, Object> backupDetails =
+                Map.of("status", "AVAILABLE");
+
+        when(backupService.getBackupDetails(storageId))
+                .thenReturn(backupDetails);
+
+        var response =
+                fileController.getBackupDetails(
+                        storageId,
+                        authentication
+                );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(backupDetails, response.getBody());
+
+        verify(backupService).getBackupDetails(storageId);
     }
 }
