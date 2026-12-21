@@ -25,6 +25,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 import java.time.Instant;
 import java.util.Locale;
@@ -37,6 +38,9 @@ public class SecurityConfig {
 
     @Value("${CLOUDVAULT_SECURITY_PASSWORD}")
     private String adminPassword;
+
+    @Value("${cloudvault.rate-limit.enabled:false}")
+    private boolean rateLimitEnabled;
 
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -113,21 +117,22 @@ public class SecurityConfig {
                         )
                 )
 
+                .addFilterBefore(
+                        new RateLimitFilter(rateLimitEnabled),
+                        BasicAuthenticationFilter.class
+                )
+
                 .authorizeHttpRequests(auth -> auth
 
-                        // Public registration
                         .requestMatchers(
                                 "/api/auth/register"
                         ).permitAll()
 
-                        // Public health and monitoring
                         .requestMatchers(
                                 "/actuator/health",
-                                "/actuator/health/**",
-                                "/actuator/prometheus"
+                                "/actuator/health/**"
                         ).permitAll()
 
-                        // Swagger documentation
                         .requestMatchers(
                                 "/swagger-ui.html",
                                 "/swagger-ui/**",
@@ -136,7 +141,6 @@ public class SecurityConfig {
                                 "/v3/api-docs.yaml"
                         ).permitAll()
 
-                        // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
 
