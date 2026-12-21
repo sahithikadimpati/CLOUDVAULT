@@ -31,6 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
 ### CLOUDVAULT SECURITY ###
 .env
 .env.*
@@ -42,6 +43,7 @@ secrets/
 *.key
 *.credentials
 application-secret.properties
+monitoring/prometheus-password.txt
 
 # Logs
 *.log

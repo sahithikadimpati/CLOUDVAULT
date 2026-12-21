@@ -11,6 +11,13 @@ import com.cloudvault.service.FileStorageService;
 import com.cloudvault.service.FileIntegrityService;
 import com.cloudvault.service.BackupService;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
@@ -34,6 +41,11 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/files")
+@Tag(
+        name = "File Management",
+        description = "Secure cloud file storage, file versioning, SHA-256 integrity verification, automatic backup and recovery."
+)
+@SecurityRequirement(name = "basicAuth")
 public class FileController {
 
     private final FileStorageService storageService;
@@ -59,7 +71,9 @@ public class FileController {
         this.userAccountRepository = userAccountRepository;
     }
 
-    // RESOLVE AUTHENTICATED DATABASE USER
+    // ==========================================
+    // AUTHENTICATED USER RESOLUTION
+    // ==========================================
 
     private UserAccount currentUser(Authentication authentication) {
 
@@ -78,7 +92,9 @@ public class FileController {
                 ));
     }
 
-    // VERIFY FILE OWNERSHIP
+    // ==========================================
+    // FILE OWNERSHIP VALIDATION
+    // ==========================================
 
     private FileMetadata requireOwnedFile(
             String storageId,
@@ -94,13 +110,31 @@ public class FileController {
                 ));
     }
 
+    // ==========================================
     // UPLOAD FILE + AUTOMATIC CLOUD BACKUP
+    // ==========================================
 
+    @Operation(
+            summary = "Upload a file",
+            description = """
+                    Uploads a file to primary cloud storage.
+                    Calculates its SHA-256 checksum, creates an automatic
+                    cloud backup and saves metadata with version information.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "File uploaded and backed up successfully"),
+            @ApiResponse(responseCode = "400", description = "Empty or invalid file"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Registered user account required"),
+            @ApiResponse(responseCode = "500", description = "Upload or storage operation failed")
+    })
     @PostMapping(
             value = "/upload",
             consumes = MediaType.MULTIPART_FORM_DATA_VALUE
     )
     public ResponseEntity<Map<String, String>> uploadFile(
+            @Parameter(description = "File to upload", required = true)
             @RequestParam("file") MultipartFile file,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
@@ -167,8 +201,19 @@ public class FileController {
         }
     }
 
-    // LIST ONLY THE AUTHENTICATED USER'S FILES
+    // ==========================================
+    // LIST USER FILES
+    // ==========================================
 
+    @Operation(
+            summary = "List user files",
+            description = "Returns all files belonging exclusively to the authenticated user."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Files retrieved successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Registered user account required")
+    })
     @GetMapping
     public ResponseEntity<List<FileMetadata>> getAllFiles(
             Authentication authentication) {
@@ -180,10 +225,21 @@ public class FileController {
         );
     }
 
-    // GET ONLY THE AUTHENTICATED USER'S VERSION HISTORY
+    // ==========================================
+    // FILE VERSION HISTORY
+    // ==========================================
 
+    @Operation(
+            summary = "Get file version history",
+            description = "Retrieves all stored versions of a filename belonging to the authenticated user."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Version history retrieved successfully"),
+            @ApiResponse(responseCode = "401", description = "Authentication required")
+    })
     @GetMapping("/versions")
     public ResponseEntity<List<FileMetadata>> getFileVersions(
+            @Parameter(description = "Original filename whose versions should be retrieved", required = true)
             @RequestParam String filename,
             Authentication authentication) {
 
@@ -194,10 +250,23 @@ public class FileController {
         );
     }
 
+    // ==========================================
     // VERIFY FILE INTEGRITY
+    // ==========================================
 
+    @Operation(
+            summary = "Verify file integrity",
+            description = "Calculates and verifies the SHA-256 checksum of a stored file to detect corruption or unexpected modification."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Integrity verification completed"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "File not found")
+    })
     @GetMapping("/{storageId}/verify")
     public ResponseEntity<Map<String, Object>> verifyFile(
+            @Parameter(description = "UUID of the stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
@@ -229,10 +298,23 @@ public class FileController {
         return ResponseEntity.ok(result);
     }
 
+    // ==========================================
     // GET BACKUP INFORMATION
+    // ==========================================
 
+    @Operation(
+            summary = "Get backup details",
+            description = "Retrieves backup metadata associated with a stored file."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Backup details retrieved successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "File not found")
+    })
     @GetMapping("/{storageId}/backup")
     public ResponseEntity<Map<String, Object>> getBackupDetails(
+            @Parameter(description = "UUID of the original stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication) {
 
@@ -252,10 +334,24 @@ public class FileController {
         );
     }
 
+    // ==========================================
     // VERIFY BACKUP INTEGRITY
+    // ==========================================
 
+    @Operation(
+            summary = "Verify backup integrity",
+            description = "Checks backup availability and verifies its integrity against the original file."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Backup verification completed"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "Backup not found"),
+            @ApiResponse(responseCode = "409", description = "Backup corruption detected")
+    })
     @GetMapping("/{storageId}/backup/verify")
     public ResponseEntity<Map<String, Object>> verifyBackup(
+            @Parameter(description = "UUID of the original stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
@@ -289,10 +385,28 @@ public class FileController {
         return ResponseEntity.ok(result);
     }
 
+    // ==========================================
     // RESTORE FILE FROM CLOUD BACKUP
+    // ==========================================
 
+    @Operation(
+            summary = "Restore file from backup",
+            description = """
+                    Restores a file using its cloud backup when recovery
+                    is necessary. The operation checks backup availability
+                    and handles corrupted or missing backups.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Restore operation completed"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "Backup not found"),
+            @ApiResponse(responseCode = "409", description = "Backup corrupted or restoration failed")
+    })
     @PostMapping("/{storageId}/restore")
     public ResponseEntity<Map<String, Object>> restoreFile(
+            @Parameter(description = "UUID of the original stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
@@ -328,10 +442,23 @@ public class FileController {
         return ResponseEntity.ok(result);
     }
 
+    // ==========================================
     // DOWNLOAD FILE FROM CLOUD
+    // ==========================================
 
+    @Operation(
+            summary = "Download a file",
+            description = "Downloads a file from cloud storage after validating its UUID and verifying ownership."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "File downloaded successfully"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "404", description = "File not found")
+    })
     @GetMapping("/{storageId}")
     public ResponseEntity<Resource> downloadFile(
+            @Parameter(description = "UUID of the stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication) {
 
@@ -360,7 +487,9 @@ public class FileController {
                 .body(resource);
     }
 
+    // ==========================================
     // STORAGE ID VALIDATION
+    // ==========================================
 
     private boolean isValidStorageId(String storageId) {
 
