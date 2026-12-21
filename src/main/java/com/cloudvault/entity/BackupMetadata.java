@@ -51,6 +51,10 @@ public class BackupMetadata {
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
         }
+
+        if (status == null) {
+            status = "AVAILABLE";
+        }
     }
 
     public UUID getId() {
@@ -79,5 +83,13 @@ public class BackupMetadata {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public void setBackupStorageId(String backupStorageId) {
+        this.backupStorageId = backupStorageId;
+    }
+
+    public void setSha256Hash(String sha256Hash) {
+        this.sha256Hash = sha256Hash;
     }
 }

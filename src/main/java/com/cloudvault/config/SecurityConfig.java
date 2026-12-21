@@ -7,9 +7,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -20,6 +24,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.security.web.SecurityFilterChain;
+
+import java.time.Instant;
+import java.util.Locale;
 
 @Configuration
 public class SecurityConfig {
@@ -40,24 +47,29 @@ public class SecurityConfig {
             UserAccountRepository userRepository,
             PasswordEncoder passwordEncoder) {
 
+        String normalizedAdminUsername =
+                adminUsername.trim().toLowerCase(Locale.ROOT);
+
         UserDetails admin = User.builder()
-                .username(adminUsername)
+                .username(normalizedAdminUsername)
                 .password(passwordEncoder.encode(adminPassword))
                 .roles("ADMIN")
                 .build();
 
         return username -> {
 
-            // Preserve the existing administrator account.
-            if (username.equals(adminUsername)) {
+            String normalizedUsername =
+                    username.trim().toLowerCase(Locale.ROOT);
+
+            if (normalizedUsername.equals(normalizedAdminUsername)) {
                 return admin;
             }
 
-            // Load registered users from PostgreSQL.
-            UserAccount account = userRepository.findByUsername(username)
+            UserAccount account = userRepository
+                    .findByUsernameIgnoreCase(normalizedUsername)
                     .orElseThrow(() ->
                             new UsernameNotFoundException(
-                                    "User not found: " + username
+                                    "Invalid username or password"
                             )
                     );
 
@@ -77,9 +89,69 @@ public class SecurityConfig {
         http
                 .csrf(AbstractHttpConfigurer::disable)
 
+                .sessionManagement(session ->
+                        session.sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
+
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/register").permitAll()
+
+                        .requestMatchers(
+                                "/api/auth/register",
+                                "/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",
+                                "/actuator/health",
+                                "/actuator/health/**"
+                        ).permitAll()
+
                         .anyRequest().authenticated()
+                )
+
+                .exceptionHandling(exceptions -> exceptions
+
+                        .authenticationEntryPoint(
+                                (request, response, exception) -> {
+
+                                    response.setStatus(
+                                            HttpStatus.UNAUTHORIZED.value()
+                                    );
+
+                                    response.setContentType(
+                                            MediaType.APPLICATION_JSON_VALUE
+                                    );
+
+                                    response.getWriter().write(
+                                            "{\"timestamp\":\""
+                                                    + Instant.now()
+                                                    + "\",\"status\":401,"
+                                                    + "\"error\":\"Unauthorized\","
+                                                    + "\"message\":\"Authentication is required\"}"
+                                    );
+                                }
+                        )
+
+                        .accessDeniedHandler(
+                                (request, response, exception) -> {
+
+                                    response.setStatus(
+                                            HttpStatus.FORBIDDEN.value()
+                                    );
+
+                                    response.setContentType(
+                                            MediaType.APPLICATION_JSON_VALUE
+                                    );
+
+                                    response.getWriter().write(
+                                            "{\"timestamp\":\""
+                                                    + Instant.now()
+                                                    + "\",\"status\":403,"
+                                                    + "\"error\":\"Forbidden\","
+                                                    + "\"message\":\"You do not have permission to access this resource\"}"
+                                    );
+                                }
+                        )
                 )
 
                 .httpBasic(Customizer.withDefaults());

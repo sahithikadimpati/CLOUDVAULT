@@ -4,9 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @Service
@@ -21,7 +19,9 @@ public class FileStorageService {
     private void validateFile(MultipartFile file) {
 
         if (file == null || file.isEmpty()) {
-            throw new IllegalArgumentException("File cannot be empty");
+            throw new IllegalArgumentException(
+                    "File cannot be empty"
+            );
         }
 
         long maxFileSize = 20L * 1024 * 1024;
@@ -42,6 +42,7 @@ public class FileStorageService {
                 || filename.contains("..\\")
                 || filename.contains("/")
                 || filename.contains("\\")) {
+
             throw new IllegalArgumentException(
                     "Invalid filename: path traversal detected"
             );
@@ -78,29 +79,20 @@ public class FileStorageService {
     }
 
     public byte[] downloadFile(String storageId) {
-
         return cloudStorage.downloadFile(storageId);
     }
 
     public boolean fileExists(String storageId) {
-
         return cloudStorage.fileExists(storageId);
     }
 
     public String calculateSHA256(String storageId)
-            throws NoSuchAlgorithmException {
+            throws IOException, NoSuchAlgorithmException {
 
-        byte[] content = downloadFile(storageId);
-
-        MessageDigest digest = MessageDigest.getInstance("SHA-256");
-
-        byte[] hash = digest.digest(content);
-
-        return HexFormat.of().formatHex(hash);
+        return cloudStorage.calculateSHA256(storageId);
     }
 
     public void deleteStoredFile(String storageId) {
-
         cloudStorage.deleteFile(storageId);
     }
 }

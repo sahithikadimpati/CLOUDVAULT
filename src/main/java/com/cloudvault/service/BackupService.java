@@ -3,22 +3,29 @@ package com.cloudvault.service;
 import com.cloudvault.entity.BackupMetadata;
 import com.cloudvault.repository.BackupMetadataRepository;
 
-import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class BackupService {
 
+    private static final Logger logger =
+            LoggerFactory.getLogger(BackupService.class);
+
     private final BackupMetadataRepository repository;
-
     private final FileStorageService storageService;
-
     private final B2ObjectStorageService cloudStorage;
 
     public BackupService(
@@ -31,119 +38,174 @@ public class BackupService {
         this.cloudStorage = cloudStorage;
     }
 
-    // CREATE CLOUD BACKUP
-
-    // CREATE AND AUTOMATICALLY VERIFY CLOUD BACKUP
-
+    @Transactional
     public BackupMetadata createBackup(
             String originalStorageId,
-            String sha256Hash) throws IOException {
+            String sha256Hash) {
 
         if (!storageService.fileExists(originalStorageId)) {
-            throw new IOException("Original cloud file does not exist");
+            throw new IllegalStateException("Original file not found");
         }
 
-        String backupId = originalStorageId;
+        Optional<BackupMetadata> existingBackup =
+                repository.findByOriginalStorageId(originalStorageId);
+
+        String temporaryBackupId = UUID.randomUUID().toString();
+
+        boolean temporaryBackupCreated = false;
 
         try {
 
-            // Step 1: Upload backup
-            cloudStorage.backupFile(originalStorageId);
-
-            // Step 2: Confirm backup exists
-            if (!cloudStorage.backupFileExists(backupId)) {
-                throw new IllegalStateException(
-                        "Backup upload failed: cloud backup not found"
-                );
-            }
-
-            // Step 3: Download backup for verification
-            byte[] backupContent =
-                    cloudStorage.downloadBackupFile(backupId);
-
-            // Step 4: Calculate backup SHA-256
-            String backupHash;
-
-            try {
-                backupHash = calculateHash(backupContent);
-            } catch (NoSuchAlgorithmException exception) {
-                throw new IllegalStateException(
-                        "SHA-256 algorithm unavailable",
-                        exception
-                );
-            }
-
-            // Step 5: Compare original and backup hashes
-            if (!backupHash.equalsIgnoreCase(sha256Hash)) {
-                throw new IllegalStateException(
-                        "Backup integrity verification failed"
-                );
-            }
-
-            // Step 6: Save metadata only after successful verification
-            BackupMetadata metadata = new BackupMetadata(
+            cloudStorage.backupFile(
                     originalStorageId,
-                    backupId,
-                    sha256Hash
+                    temporaryBackupId
             );
 
-            return repository.save(metadata);
+            temporaryBackupCreated = true;
+
+            if (!cloudStorage.backupFileExists(temporaryBackupId)) {
+                throw new IllegalStateException(
+                        "Backup object was not created"
+                );
+            }
+
+            byte[] backupContent =
+                    cloudStorage.downloadBackupFile(temporaryBackupId);
+
+            String backupHash = calculateHash(backupContent);
+
+            if (!backupHash.equalsIgnoreCase(sha256Hash)) {
+                throw new IllegalStateException(
+                        "Backup checksum verification failed"
+                );
+            }
+
+            BackupMetadata metadata;
+
+            if (existingBackup.isPresent()) {
+
+                metadata = existingBackup.get();
+
+                metadata.setBackupStorageId(temporaryBackupId);
+                metadata.setSha256Hash(sha256Hash);
+                metadata.setStatus("AVAILABLE");
+
+            } else {
+
+                metadata = new BackupMetadata(
+                        originalStorageId,
+                        temporaryBackupId,
+                        sha256Hash
+                );
+            }
+
+            BackupMetadata savedMetadata =
+                    repository.save(metadata);
+
+            String previousBackupId = existingBackup
+                    .map(BackupMetadata::getBackupStorageId)
+                    .orElse(null);
+
+            registerBackupCleanup(
+                    temporaryBackupId,
+                    previousBackupId
+            );
+
+            return savedMetadata;
 
         } catch (RuntimeException exception) {
 
-            // Clean up failed backup
-            try {
-                cloudStorage.deleteBackup(backupId);
-            } catch (RuntimeException cleanupException) {
-                exception.addSuppressed(cleanupException);
+            if (temporaryBackupCreated) {
+                safelyDeleteBackup(temporaryBackupId);
             }
 
             throw exception;
         }
     }
 
-    // GET BACKUP DETAILS
+    private void registerBackupCleanup(
+            String temporaryBackupId,
+            String previousBackupId) {
 
-    public Map<String, Object> getBackupDetails(
-            String originalStorageId) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+
+                        @Override
+                        public void afterCommit() {
+
+                            if (previousBackupId != null) {
+                                safelyDeleteBackup(previousBackupId);
+                            }
+                        }
+
+                        @Override
+                        public void afterCompletion(int status) {
+
+                            if (status != STATUS_COMMITTED) {
+                                safelyDeleteBackup(temporaryBackupId);
+                            }
+                        }
+                    }
+            );
+
+        } else {
+
+            // Fallback for direct service invocation outside a transaction.
+            if (previousBackupId != null) {
+                safelyDeleteBackup(previousBackupId);
+            }
+        }
+    }
+
+    private void safelyDeleteBackup(String backupId) {
+
+        try {
+            cloudStorage.deleteBackup(backupId);
+
+        } catch (RuntimeException exception) {
+
+            logger.error(
+                    "Could not delete backup object: {}",
+                    backupId,
+                    exception
+            );
+        }
+    }
+
+    public Map<String, Object> getBackupDetails(String originalStorageId) {
 
         Optional<BackupMetadata> optional =
                 repository.findByOriginalStorageId(originalStorageId);
 
         if (optional.isEmpty()) {
-
             return Map.of(
                     "status", "NOT_FOUND",
-                    "message", "No backup exists for this file"
+                    "message", "Backup metadata not found"
             );
         }
 
-        BackupMetadata backup = optional.get();
+        BackupMetadata metadata = optional.get();
 
         return Map.of(
-                "backupId", backup.getId().toString(),
-                "originalStorageId", backup.getOriginalStorageId(),
-                "backupStorageId", backup.getBackupStorageId(),
-                "sha256Hash", backup.getSha256Hash(),
-                "createdAt", backup.getCreatedAt().toString(),
-                "status", backup.getStatus()
+                "status", metadata.getStatus(),
+                "originalStorageId", metadata.getOriginalStorageId(),
+                "backupStorageId", metadata.getBackupStorageId(),
+                "sha256Hash", metadata.getSha256Hash(),
+                "createdAt", metadata.getCreatedAt()
         );
     }
 
-    // VERIFY CLOUD BACKUP
-
-    public Map<String, Object> verifyBackup(
-            String originalStorageId)
-            throws IOException, NoSuchAlgorithmException {
+    public Map<String, Object> verifyBackup(String originalStorageId) {
 
         Optional<BackupMetadata> optional =
                 repository.findByOriginalStorageId(originalStorageId);
 
         if (optional.isEmpty()) {
-
             return Map.of(
-                    "status", "BACKUP_NOT_FOUND",
-                    "message", "No backup record exists"
+                    "status", "NOT_FOUND",
+                    "message", "Backup metadata not found"
             );
         }
 
@@ -152,45 +214,43 @@ public class BackupService {
         String backupId = metadata.getBackupStorageId();
 
         if (!cloudStorage.backupFileExists(backupId)) {
-
             return Map.of(
-                    "status", "BACKUP_MISSING",
-                    "message", "Cloud backup is missing"
+                    "status", "MISSING",
+                    "message", "Backup object is missing"
             );
         }
 
-        byte[] content = cloudStorage.downloadBackupFile(backupId);
+        byte[] backupContent =
+                cloudStorage.downloadBackupFile(backupId);
 
-        String actualHash = calculateHash(content);
+        String actualHash = calculateHash(backupContent);
 
-        boolean valid = actualHash.equalsIgnoreCase(
+        boolean verified = actualHash.equalsIgnoreCase(
                 metadata.getSha256Hash()
         );
 
+        if (!verified) {
+            return Map.of(
+                    "status", "CORRUPTED",
+                    "message", "Backup checksum mismatch"
+            );
+        }
+
         return Map.of(
-                "status", valid ? "VERIFIED" : "CORRUPTED",
-                "message", valid
-                        ? "Cloud backup integrity verified"
-                        : "Cloud backup integrity check failed",
-                "expectedSHA256", metadata.getSha256Hash(),
-                "actualSHA256", actualHash
+                "status", "VERIFIED",
+                "message", "Backup integrity verified"
         );
     }
 
-    // RESTORE FROM CLOUD BACKUP
-
-    public Map<String, Object> restoreFile(
-            String originalStorageId)
-            throws IOException, NoSuchAlgorithmException {
+    public Map<String, Object> restoreFile(String originalStorageId) {
 
         Optional<BackupMetadata> optional =
                 repository.findByOriginalStorageId(originalStorageId);
 
         if (optional.isEmpty()) {
-
             return Map.of(
-                    "status", "BACKUP_NOT_FOUND",
-                    "message", "No backup is available"
+                    "status", "NOT_FOUND",
+                    "message", "Backup metadata not found"
             );
         }
 
@@ -199,10 +259,9 @@ public class BackupService {
         String backupId = metadata.getBackupStorageId();
 
         if (!cloudStorage.backupFileExists(backupId)) {
-
             return Map.of(
-                    "status", "BACKUP_MISSING",
-                    "message", "Cloud backup does not exist"
+                    "status", "NOT_FOUND",
+                    "message", "Backup object not found"
             );
         }
 
@@ -212,71 +271,64 @@ public class BackupService {
         String backupHash = calculateHash(backupContent);
 
         if (!backupHash.equalsIgnoreCase(metadata.getSha256Hash())) {
-
             return Map.of(
-                    "status", "BACKUP_CORRUPTED",
-                    "message", "Backup integrity verification failed"
+                    "status", "CORRUPTED",
+                    "message", "Backup checksum verification failed"
             );
         }
-
-        // Check whether original file is already healthy
 
         if (storageService.fileExists(originalStorageId)) {
 
             String originalHash =
-                    storageService.calculateSHA256(originalStorageId);
+                    calculateStoredFileHash(originalStorageId);
 
-            if (originalHash.equalsIgnoreCase(
-                    metadata.getSha256Hash())) {
-
+            if (originalHash.equalsIgnoreCase(backupHash)) {
                 return Map.of(
                         "status", "ALREADY_INTACT",
-                        "message", "Original cloud file is already healthy"
+                        "message", "Original file is already intact"
                 );
             }
         }
 
-        // Restore verified backup
+        try {
 
-        cloudStorage.restoreFile(originalStorageId);
+            cloudStorage.restoreFile(
+                    originalStorageId,
+                    backupId
+            );
 
-        String restoredHash =
-                storageService.calculateSHA256(originalStorageId);
+            String restoredHash =
+                    calculateStoredFileHash(originalStorageId);
 
-        if (!restoredHash.equalsIgnoreCase(
-                metadata.getSha256Hash())) {
+            if (!restoredHash.equalsIgnoreCase(backupHash)) {
+                return Map.of(
+                        "status", "RESTORE_FAILED",
+                        "message", "Restored file checksum mismatch"
+                );
+            }
+
+            return Map.of(
+                    "status", "RESTORED",
+                    "message", "File successfully restored"
+            );
+
+        } catch (RuntimeException exception) {
+
+            logger.error(
+                    "File restoration failed for {}",
+                    originalStorageId,
+                    exception
+            );
 
             return Map.of(
                     "status", "RESTORE_FAILED",
-                    "message", "Restored file verification failed"
+                    "message", "File restoration failed"
             );
         }
-
-        return Map.of(
-                "status", "RESTORED",
-                "message", "File successfully restored from cloud backup",
-                "originalStorageId", originalStorageId,
-                "restoredSHA256", restoredHash
-        );
     }
 
-    // SHA-256 CALCULATION
-
-    private String calculateHash(byte[] content)
-            throws NoSuchAlgorithmException {
-
-        MessageDigest digest =
-                MessageDigest.getInstance("SHA-256");
-
-        return HexFormat.of().formatHex(
-                digest.digest(content)
-        );
-    }
-
-    // CLEANUP AFTER FAILED UPLOAD
-
-    public void deleteBackupForOriginal(
-            String originalStorageId) throws IOException {
+    @Transactional
+    public void deleteBackupForOriginal(String originalStorageId) {
 
         Optional<BackupMetadata> optional =
                 repository.findByOriginalStorageId(originalStorageId);
@@ -285,11 +337,66 @@ public class BackupService {
 
             BackupMetadata metadata = optional.get();
 
-            cloudStorage.deleteBackup(
-                    metadata.getBackupStorageId()
-            );
+            String backupId = metadata.getBackupStorageId();
 
             repository.delete(metadata);
+
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+
+                TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
+
+                            @Override
+                            public void afterCommit() {
+                                safelyDeleteBackup(backupId);
+                            }
+                        }
+                );
+
+            } else {
+                safelyDeleteBackup(backupId);
+            }
+        }
+    }
+
+    private String calculateStoredFileHash(String storageId) {
+
+        try {
+            return storageService.calculateSHA256(storageId);
+
+        } catch (NoSuchAlgorithmException exception) {
+
+            throw new IllegalStateException(
+                    "SHA-256 algorithm unavailable",
+                    exception
+            );
+
+        } catch (java.io.IOException exception) {
+
+            throw new IllegalStateException(
+                    "Could not read stored file for integrity verification",
+                    exception
+            );
+        }
+    }
+
+    private String calculateHash(byte[] content) {
+
+        try {
+
+            MessageDigest digest =
+                    MessageDigest.getInstance("SHA-256");
+
+            return HexFormat.of().formatHex(
+                    digest.digest(content)
+            );
+
+        } catch (NoSuchAlgorithmException exception) {
+
+            throw new IllegalStateException(
+                    "SHA-256 algorithm unavailable",
+                    exception
+            );
         }
     }
 }

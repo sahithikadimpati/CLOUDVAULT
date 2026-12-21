@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -56,15 +57,18 @@ class BackupServiceTest {
 
         when(storageService.fileExists(storageId))
                 .thenReturn(true);
+
+        when(repository.findByOriginalStorageId(storageId))
+                .thenReturn(Optional.empty());
     }
 
     @Test
-    void shouldCreateAndVerifyBackupSuccessfully() throws Exception {
+    void shouldCreateAndVerifyBackupSuccessfully() {
 
-        when(cloudStorage.backupFileExists(storageId))
+        when(cloudStorage.backupFileExists(anyString()))
                 .thenReturn(true);
 
-        when(cloudStorage.downloadBackupFile(storageId))
+        when(cloudStorage.downloadBackupFile(anyString()))
                 .thenReturn(fileContent);
 
         when(repository.save(any(BackupMetadata.class)))
@@ -79,19 +83,27 @@ class BackupServiceTest {
 
         assertEquals(originalHash, result.getSha256Hash());
 
-        verify(cloudStorage).backupFile(storageId);
-        verify(cloudStorage).backupFileExists(storageId);
-        verify(cloudStorage).downloadBackupFile(storageId);
+        assertNotEquals(
+                storageId,
+                result.getBackupStorageId()
+        );
+
+        verify(cloudStorage).backupFile(
+                eq(storageId),
+                anyString()
+        );
+
+        verify(cloudStorage).backupFileExists(anyString());
+
+        verify(cloudStorage).downloadBackupFile(anyString());
 
         verify(repository).save(any(BackupMetadata.class));
-
-        verify(cloudStorage, never()).deleteBackup(storageId);
     }
 
     @Test
-    void shouldRejectBackupWhenCloudObjectIsMissing() throws Exception {
+    void shouldRejectBackupWhenCloudObjectIsMissing() {
 
-        when(cloudStorage.backupFileExists(storageId))
+        when(cloudStorage.backupFileExists(anyString()))
                 .thenReturn(false);
 
         assertThrows(
@@ -101,16 +113,16 @@ class BackupServiceTest {
 
         verify(repository, never()).save(any(BackupMetadata.class));
 
-        verify(cloudStorage).deleteBackup(storageId);
+        verify(cloudStorage).deleteBackup(anyString());
     }
 
     @Test
-    void shouldRejectBackupWhenChecksumDoesNotMatch() throws Exception {
+    void shouldRejectBackupWhenChecksumDoesNotMatch() {
 
-        when(cloudStorage.backupFileExists(storageId))
+        when(cloudStorage.backupFileExists(anyString()))
                 .thenReturn(true);
 
-        when(cloudStorage.downloadBackupFile(storageId))
+        when(cloudStorage.downloadBackupFile(anyString()))
                 .thenReturn(
                         "CORRUPTED CONTENT".getBytes(StandardCharsets.UTF_8)
                 );
@@ -122,6 +134,42 @@ class BackupServiceTest {
 
         verify(repository, never()).save(any(BackupMetadata.class));
 
-        verify(cloudStorage).deleteBackup(storageId);
+        verify(cloudStorage).deleteBackup(anyString());
+    }
+
+    @Test
+    void shouldPreserveExistingBackupWhenReplacementFails() {
+
+        String oldBackupId = "previous-valid-backup";
+
+        BackupMetadata existing = new BackupMetadata(
+                storageId,
+                oldBackupId,
+                originalHash
+        );
+
+        when(repository.findByOriginalStorageId(storageId))
+                .thenReturn(Optional.of(existing));
+
+        when(cloudStorage.backupFileExists(anyString()))
+                .thenReturn(true);
+
+        when(cloudStorage.downloadBackupFile(anyString()))
+                .thenReturn(
+                        "CORRUPTED CONTENT".getBytes(StandardCharsets.UTF_8)
+                );
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> backupService.createBackup(storageId, originalHash)
+        );
+
+        assertEquals(oldBackupId, existing.getBackupStorageId());
+
+        verify(cloudStorage, never()).deleteBackup(oldBackupId);
+
+        verify(cloudStorage).deleteBackup(argThat(
+                id -> !oldBackupId.equals(id)
+        ));
     }
 }

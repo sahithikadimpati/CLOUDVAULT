@@ -17,6 +17,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.HttpStatus;
 
 import org.springframework.security.core.Authentication;
 
@@ -24,14 +25,12 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.http.HttpStatus;
 
 import java.io.IOException;
 import java.security.NoSuchAlgorithmException;
 
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/files")
@@ -64,8 +63,15 @@ public class FileController {
 
     private UserAccount currentUser(Authentication authentication) {
 
+        if (authentication == null || authentication.getName() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Authentication is required"
+            );
+        }
+
         return userAccountRepository
-                .findByUsername(authentication.getName())
+                .findByUsernameIgnoreCase(authentication.getName())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.FORBIDDEN,
                         "A registered user account is required for file operations"
@@ -90,11 +96,21 @@ public class FileController {
 
     // UPLOAD FILE + AUTOMATIC CLOUD BACKUP
 
-    @PostMapping("/upload")
+    @PostMapping(
+            value = "/upload",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
     public ResponseEntity<Map<String, String>> uploadFile(
             @RequestParam("file") MultipartFile file,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {
+
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Please select a non-empty file"
+            );
+        }
 
         UserAccount user = currentUser(authentication);
 
@@ -123,7 +139,7 @@ public class FileController {
                             user
                     );
 
-            return ResponseEntity.ok(Map.of(
+            return ResponseEntity.status(HttpStatus.CREATED).body(Map.of(
                     "message", "File uploaded and backed up successfully",
                     "fileId", savedMetadata.getId().toString(),
                     "storageId", storageId,
@@ -133,12 +149,11 @@ public class FileController {
                     "backupStatus", "AVAILABLE"
             ));
 
-        } catch (IOException | NoSuchAlgorithmException |
-                 RuntimeException exception) {
+        } catch (NoSuchAlgorithmException | RuntimeException exception) {
 
             try {
                 backupService.deleteBackupForOriginal(storageId);
-            } catch (IOException | RuntimeException cleanupException) {
+            } catch (RuntimeException cleanupException) {
                 exception.addSuppressed(cleanupException);
             }
 
@@ -196,10 +211,12 @@ public class FileController {
             );
         }
 
+        UserAccount user = currentUser(authentication);
+
         requireOwnedFile(storageId, authentication);
 
         Map<String, Object> result =
-                integrityService.verifyFile(storageId);
+                integrityService.verifyFile(storageId, user.getId());
 
         String status = (String) result.get("status");
 

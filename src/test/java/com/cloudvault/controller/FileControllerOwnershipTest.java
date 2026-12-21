@@ -72,7 +72,7 @@ class FileControllerOwnershipTest {
         lenient().when(authentication.getName())
                 .thenReturn("userB");
 
-        lenient().when(userAccountRepository.findByUsername("userB"))
+        lenient().when(userAccountRepository.findByUsernameIgnoreCase("userB"))
                 .thenReturn(Optional.of(user));
 
         lenient().when(user.getId())
@@ -127,7 +127,8 @@ class FileControllerOwnershipTest {
                 exception.getStatusCode()
         );
 
-        verify(integrityService, never()).verifyFile(storageId);
+        verify(integrityService, never())
+                .verifyFile(storageId, userId);
     }
 
     @Test
@@ -197,7 +198,7 @@ class FileControllerOwnershipTest {
 
         when(authentication.getName()).thenReturn("admin");
 
-        when(userAccountRepository.findByUsername("admin"))
+        when(userAccountRepository.findByUsernameIgnoreCase("admin"))
                 .thenReturn(Optional.empty());
 
         ResponseStatusException exception =

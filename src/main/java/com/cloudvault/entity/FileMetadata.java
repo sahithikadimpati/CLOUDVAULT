@@ -1,12 +1,26 @@
 package com.cloudvault.entity;
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 
 @Entity
-@Table(name = "files")
+@Table(
+        name = "files",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_files_owner_filename_version",
+                        columnNames = {
+                                "owner_id",
+                                "normalized_filename",
+                                "version_number"
+                        }
+                )
+        }
+)
 public class FileMetadata {
 
     @Id
@@ -14,6 +28,13 @@ public class FileMetadata {
 
     @Column(nullable = false)
     private String originalFilename;
+
+    @Column(
+            name = "normalized_filename",
+            nullable = false,
+            length = 255
+    )
+    private String normalizedFilename;
 
     @Column(nullable = false, unique = true)
     private String storageId;
@@ -24,15 +45,14 @@ public class FileMetadata {
 
     private String sha256Hash;
 
-    @Column(name = "version_number")
+    @Column(name = "version_number", nullable = false)
     private Integer versionNumber = 1;
 
     @Column(nullable = false)
     private LocalDateTime uploadedAt;
 
-    // File owner
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "owner_id")
+    @JoinColumn(name = "owner_id", nullable = false)
     private UserAccount owner;
 
     protected FileMetadata() {
@@ -55,7 +75,8 @@ public class FileMetadata {
     }
 
     @PrePersist
-    public void beforeSaving() {
+    @PreUpdate
+    public void prepareForSaving() {
 
         if (id == null) {
             id = UUID.randomUUID();
@@ -68,13 +89,10 @@ public class FileMetadata {
         if (versionNumber == null || versionNumber < 1) {
             versionNumber = 1;
         }
-    }
 
-    @PostLoad
-    public void afterLoading() {
-
-        if (versionNumber == null) {
-            versionNumber = 1;
+        if (originalFilename != null) {
+            normalizedFilename =
+                    originalFilename.toLowerCase(Locale.ROOT);
         }
     }
 
@@ -84,6 +102,10 @@ public class FileMetadata {
 
     public String getOriginalFilename() {
         return originalFilename;
+    }
+
+    public String getNormalizedFilename() {
+        return normalizedFilename;
     }
 
     public String getStorageId() {

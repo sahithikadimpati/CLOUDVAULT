@@ -5,9 +5,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import software.amazon.awssdk.core.ResponseBytes;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 
 @Service
 public class B2ObjectStorageService {
@@ -59,21 +66,69 @@ public class B2ObjectStorageService {
         return response.asByteArray();
     }
 
+    // STREAMING SHA-256 CALCULATION
+    // Does not load the entire cloud file into memory.
+
+    public String calculateSHA256(String storageId)
+            throws IOException, NoSuchAlgorithmException {
+
+        if (storageId == null || storageId.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Storage ID is required"
+            );
+        }
+
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+
+        GetObjectRequest request = GetObjectRequest.builder()
+                .bucket(primaryBucket)
+                .key(storageId)
+                .build();
+
+        try (ResponseInputStream<GetObjectResponse> inputStream =
+                     primaryClient.getObject(request)) {
+
+            byte[] buffer = new byte[8192];
+
+            int bytesRead;
+
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                digest.update(buffer, 0, bytesRead);
+            }
+        }
+
+        return HexFormat.of().formatHex(digest.digest());
+    }
+
+    // Backward-compatible method.
+
     public void backupFile(String storageId) {
+        backupFile(storageId, storageId);
+    }
+
+    public void backupFile(
+            String originalStorageId,
+            String backupStorageId) {
 
         HeadObjectResponse originalMetadata = primaryClient.headObject(
                 HeadObjectRequest.builder()
                         .bucket(primaryBucket)
-                        .key(storageId)
+                        .key(originalStorageId)
                         .build()
         );
 
-        byte[] content = downloadFile(storageId);
+        byte[] content = downloadFile(originalStorageId);
+
+        String contentType = originalMetadata.contentType();
+
+        if (contentType == null || contentType.isBlank()) {
+            contentType = "application/octet-stream";
+        }
 
         PutObjectRequest request = PutObjectRequest.builder()
                 .bucket(backupBucket)
-                .key(storageId)
-                .contentType(originalMetadata.contentType())
+                .key(backupStorageId)
+                .contentType(contentType)
                 .build();
 
         backupClient.putObject(
@@ -95,16 +150,24 @@ public class B2ObjectStorageService {
         return response.asByteArray();
     }
 
+    // Backward-compatible method.
+
     public void restoreFile(String storageId) {
+        restoreFile(storageId, storageId);
+    }
+
+    public void restoreFile(
+            String originalStorageId,
+            String backupStorageId) {
 
         HeadObjectResponse backupMetadata = backupClient.headObject(
                 HeadObjectRequest.builder()
                         .bucket(backupBucket)
-                        .key(storageId)
+                        .key(backupStorageId)
                         .build()
         );
 
-        byte[] content = downloadBackupFile(storageId);
+        byte[] content = downloadBackupFile(backupStorageId);
 
         String contentType = backupMetadata.contentType();
 
@@ -113,7 +176,7 @@ public class B2ObjectStorageService {
         }
 
         uploadFile(
-                storageId,
+                originalStorageId,
                 content,
                 contentType
         );
