@@ -2,17 +2,18 @@
 
 ### Secure Cloud Storage and Backup Management Platform
 
-![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-brightgreen)
-![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)
-![Docker](https://img.shields.io/badge/Containerization-Docker-2496ED)
-![Prometheus](https://img.shields.io/badge/Monitoring-Prometheus-orange)
-![Grafana](https://img.shields.io/badge/Dashboard-Grafana-F46800)
-![GitHub Actions](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)
+[![Java](https://img.shields.io/badge/Java-21-orange)](https://www.oracle.com/java/)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-brightgreen)](https://spring.io/projects/spring-boot)
+[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)](https://www.postgresql.org/)
+[![Docker](https://img.shields.io/badge/Container-Docker-blue)](https://www.docker.com/)
+[![Storage](https://img.shields.io/badge/Storage-Backblaze%20B2-red)](https://www.backblaze.com/cloud-storage)
+[![CI](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
 
-CLOUDVAULT is a Java-based cloud storage and backup management platform designed to provide secure file storage, automated backup, data integrity verification, and recovery capabilities.
+CLOUDVAULT is a secure cloud storage and backup management platform built using Java and Spring Boot.
 
-The platform combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage, Docker, and monitoring tools to demonstrate practical backend engineering, cloud infrastructure, security, and system reliability concepts.
+It enables authenticated users to upload, store, retrieve, and manage files while maintaining backup copies in separate cloud storage buckets.
+
+The platform incorporates file integrity verification, backup verification, version management, user-level access isolation, and containerized deployment.
 
 ---
 
@@ -20,76 +21,49 @@ The platform combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage
 
 ### 1. Cloud File Storage
 - Upload files to cloud object storage.
-- Store file metadata in PostgreSQL.
-- Download stored files.
-- Manage file versions.
-- Integrate with Backblaze B2 through its S3-compatible API.
+- Store files using Backblaze B2.
+- Download previously uploaded files.
+- Maintain file metadata in PostgreSQL.
 
-### 2. Automated Backup and Recovery
-- Maintain primary and backup cloud storage.
-- Automatically back up uploaded files.
-- Verify backup availability.
-- Support file restoration from backup storage.
+### 2. Automated Backup
+- Automatically create backup copies of uploaded files.
+- Maintain separate primary and backup storage buckets.
+- Track backup metadata and availability.
 
-### 3. Data Integrity Verification
-- Generate SHA-256 file checksums.
-- Verify stored file integrity.
-- Detect unexpected file modifications through checksum comparison.
-- Verify backup integrity.
+### 3. File Integrity Verification
+- Generate SHA-256 checksums.
+- Verify file integrity.
+- Detect changes through checksum comparison.
+- Verify backup file integrity.
 
-### 4. Authentication and Security
-- User registration and authentication.
-- Spring Security integration.
-- Password hashing.
+### 4. Backup Recovery
+- Restore files using available backup copies.
+- Maintain backup status information.
+- Support recovery operations through REST APIs.
+
+### 5. File Version Management
+- Maintain multiple versions of files.
+- Retrieve file version history.
+- Track version information using database metadata.
+
+### 6. Authentication and Security
+- Spring Security authentication.
+- HTTP Basic Authentication.
+- BCrypt password hashing.
 - User-specific file ownership.
-- Protection against unauthorized file access.
-- Stateless HTTP Basic authentication.
+- Multi-user data isolation.
+- Protected API endpoints.
 
-### 5. Database Management
-- PostgreSQL for persistent metadata.
-- Spring Data JPA for database operations.
-- Hibernate ORM.
-- Flyway for database schema migrations.
-
-### 6. Containerization and Deployment
+### 7. Containerized Deployment
 - Docker-based application deployment.
-- Docker Compose for multi-container orchestration.
-- Persistent database storage using Docker volumes.
-- Container health checks.
+- Docker Compose orchestration.
+- PostgreSQL container with persistent storage.
+- Application health checks.
 
-### 7. Monitoring and Observability
-- Spring Boot Actuator health endpoints.
-- Prometheus for application metrics collection.
-- Grafana for monitoring dashboards.
-- Docker container health monitoring.
-
-### 8. Continuous Integration
-- GitHub Actions workflow.
-- Automated Maven builds.
-- Automated test execution.
-- CI verification on pushes and pull requests.
-
----
-
-## 🛠️ Technology Stack
-
-| Category | Technologies |
-|---|---|
-| Programming Language | Java 21 |
-| Backend Framework | Spring Boot 4.0.10 |
-| Security | Spring Security |
-| Database | PostgreSQL |
-| ORM | Spring Data JPA, Hibernate |
-| Database Migrations | Flyway |
-| Cloud Storage | Backblaze B2 |
-| Cloud Integration | AWS SDK for Java (S3-compatible API) |
-| Containerization | Docker, Docker Compose |
-| Monitoring | Prometheus |
-| Visualization | Grafana |
-| API Documentation | SpringDoc OpenAPI, Swagger UI |
-| Build Tool | Maven |
-| Testing | JUnit, Spring Boot Test |
-| CI/CD | GitHub Actions |
+### 8. API Documentation
+- Interactive Swagger UI.
+- OpenAPI documentation.
+- Documented REST endpoints.
 
 ---
 
@@ -97,152 +71,143 @@ The platform combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage
 
 ```mermaid
 flowchart TB
-    USER["User / Client"]
+    U[Client / Postman]
+    S[Spring Security]
+    A[Spring Boot REST API]
 
-    subgraph DOCKER["Docker Compose Environment"]
-        subgraph APP["CLOUDVAULT - Spring Boot Application"]
-            API["REST API"]
-            SECURITY["Spring Security"]
-            AUTH["Authentication and Authorization"]
-            CONTROLLERS["REST Controllers"]
-            STORAGE["File Storage Service"]
-            BACKUP["Backup and Recovery Service"]
-            INTEGRITY["SHA-256 Integrity Verification"]
-            ACTUATOR["Spring Boot Actuator"]
-        end
-
-        DB[("PostgreSQL Database")]
-        PROM["Prometheus"]
-        GRAFANA["Grafana"]
+    subgraph Application Layer
+        FC[File Controller]
+        AC[Authentication Controller]
+        FS[File Storage Service]
+        BS[Backup Service]
+        IV[Integrity Verification]
+        VS[Version Management]
     end
 
-    subgraph CLOUD["Backblaze B2 Cloud Storage"]
-        PRIMARY[("Primary Bucket")]
-        SECONDARY[("Backup Bucket")]
-    end
+    DB[(PostgreSQL)]
+    P[(Backblaze B2 Primary Bucket)]
+    B[(Backblaze B2 Backup Bucket)]
 
-    USER --> API
-    API --> SECURITY
-    SECURITY --> AUTH
-    SECURITY --> CONTROLLERS
+    U --> S
+    S --> A
+    A --> FC
+    A --> AC
 
-    CONTROLLERS --> STORAGE
-    CONTROLLERS --> BACKUP
+    FC --> FS
+    FC --> BS
+    FC --> IV
+    FC --> VS
 
-    STORAGE --> DB
-    STORAGE --> PRIMARY
-    STORAGE --> INTEGRITY
+    FS --> P
+    BS --> P
+    BS --> B
+    IV --> P
+    IV --> B
 
-    BACKUP --> PRIMARY
-    BACKUP --> SECONDARY
-    BACKUP --> DB
-
-    INTEGRITY --> PRIMARY
-    INTEGRITY --> SECONDARY
-
-    ACTUATOR --> PROM
-    PROM --> GRAFANA
+    FC --> DB
+    AC --> DB
+    FS --> DB
+    BS --> DB
+    VS --> DB
 ```
 
-### Main Components
+### Architecture Components
 
 | Component | Responsibility |
 |---|---|
-| REST Controllers | Handle incoming API requests |
-| Spring Security | Handle authentication and access protection |
-| File Storage Service | Manage file uploads and downloads |
-| Backup Service | Manage backup and recovery operations |
-| Integrity Service | Verify files using SHA-256 |
-| Repositories | Manage database operations |
-| PostgreSQL | Store application metadata |
-| Backblaze B2 | Provide cloud object storage |
-| Docker | Run application infrastructure in containers |
-| Prometheus | Collect application metrics |
-| Grafana | Visualize monitoring metrics |
-| GitHub Actions | Automate builds and testing |
+| Spring Boot | Backend application framework |
+| Spring Security | Authentication and authorization |
+| PostgreSQL | User accounts and file metadata |
+| Backblaze B2 | Cloud object storage |
+| Primary Bucket | Main file storage |
+| Backup Bucket | Backup file storage |
+| Docker | Application containerization |
+| Docker Compose | Multi-container orchestration |
+| Flyway | Database schema migrations |
+| SpringDoc OpenAPI | API documentation |
+| Spring Boot Actuator | Application health endpoints |
 
 ---
 
-## 🔐 Data Integrity and Recovery
+## 🛠️ Technology Stack
 
-CLOUDVAULT uses SHA-256 checksums to verify file integrity.
-
-### Backup and Recovery Workflow
-
-1. A user uploads a file through the REST API.
-2. The application stores the file in primary cloud storage.
-3. File metadata and checksum information are stored in PostgreSQL.
-4. A backup copy is maintained in secondary cloud storage.
-5. The application verifies file integrity using SHA-256.
-6. Backup availability and integrity can be checked.
-7. The recovery endpoint supports restoring files from backup storage when required.
-
-This demonstrates practical concepts related to data durability, integrity verification, backup management, and disaster recovery.
-
----
-
-## 🔐 Security Architecture
-
-CLOUDVAULT implements multiple security mechanisms:
-
-- Spring Security authentication.
-- Password hashing using BCrypt.
-- Stateless HTTP Basic authentication.
-- User-specific resource ownership.
-- Protection against unauthorized file access.
-- Environment-based configuration for sensitive credentials.
-- Git exclusion of environment and secret files.
-
-Cloud credentials and database passwords are supplied through environment variables rather than committed to the repository.
+| Category | Technology |
+|---|---|
+| Programming Language | Java 21 |
+| Backend Framework | Spring Boot 4 |
+| Security | Spring Security |
+| Database | PostgreSQL |
+| ORM | Spring Data JPA / Hibernate |
+| Database Migrations | Flyway |
+| Cloud Storage | Backblaze B2 |
+| Storage Integration | AWS SDK for Java v2 (S3 API) |
+| API Architecture | REST |
+| API Documentation | Swagger / OpenAPI |
+| Containerization | Docker |
+| Orchestration | Docker Compose |
+| Build Tool | Maven |
+| Testing | JUnit |
+| CI/CD | GitHub Actions |
+| Version Control | Git / GitHub |
 
 ---
 
-## 📡 API Documentation
+## 📂 Project Structure
 
-CLOUDVAULT exposes REST APIs for authentication, file management, integrity verification, backup operations, and system health.
-
-### Main API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/api/auth/register` | Register a user |
-| POST | `/api/files/upload` | Upload a file |
-| GET | `/api/files` | List accessible files |
-| GET | `/api/files/{storageId}` | Download a file |
-| GET | `/api/files/{storageId}/verify` | Verify file integrity |
-| GET | `/api/files/{storageId}/backup/verify` | Verify backup |
-| POST | `/api/files/{storageId}/restore` | Restore a file |
-| GET | `/api/files/versions` | Retrieve file versions |
-| GET | `/api/health` | Application health |
-| GET | `/actuator/health` | Actuator health status |
-
-Authenticated endpoints require valid credentials.
-
-### Swagger UI
-
-Interactive API documentation is available when the application is running:
-
-`http://localhost:8080/swagger-ui/index.html`
-
-OpenAPI specification:
-
-`http://localhost:8080/v3/api-docs`
+```text
+cloudvault/
+│
+├── src/
+│   ├── main/
+│   │   ├── java/
+│   │   │   └── com/cloudvault/
+│   │   │       ├── config/
+│   │   │       ├── controller/
+│   │   │       ├── dto/
+│   │   │       ├── entity/
+│   │   │       ├── exception/
+│   │   │       ├── repository/
+│   │   │       ├── security/
+│   │   │       └── service/
+│   │   │
+│   │   └── resources/
+│   │       ├── db/
+│   │       │   └── migration/
+│   │       ├── application.properties
+│   │       └── application-prod.properties
+│   │
+│   └── test/
+│
+├── .github/
+│   └── workflows/
+│
+├── Dockerfile
+├── docker-compose.yml
+├── .gitignore
+├── mvnw
+├── mvnw.cmd
+├── pom.xml
+└── README.md
+```
 
 ---
 
-## 🐳 Running with Docker
+## ⚙️ Running the Project
 
 ### Prerequisites
 
-- Java 21 (for local development)
+- Java 21
 - Docker Desktop
-- Docker Compose
-- Backblaze B2 credentials and configured storage buckets
+- Git
+- Backblaze B2 account and configured storage buckets
 
 ### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/sahithikadimpati/CLOUDVAULT.git
+```
+
+```bash
 cd CLOUDVAULT
 ```
 
@@ -250,9 +215,9 @@ cd CLOUDVAULT
 
 Create a `.env` file in the project root.
 
-Configure the database, application security, and Backblaze B2 credentials using the environment variable names expected by `application.properties` and `docker-compose.yml`.
+Configure the required database credentials and Backblaze B2 access credentials according to the environment variable names used in the application configuration.
 
-Never commit `.env` or expose cloud credentials.
+**Important:** Never commit `.env` or cloud access credentials to GitHub.
 
 ### 3. Start the Application
 
@@ -268,11 +233,13 @@ docker compose ps
 
 ### 5. Check Application Health
 
-```bash
-curl http://localhost:8080/actuator/health
+Open:
+
+```text
+http://localhost:8080/actuator/health
 ```
 
-Expected response:
+A successful response should report:
 
 ```json
 {
@@ -280,156 +247,141 @@ Expected response:
 }
 ```
 
-### 6. Access Monitoring
+---
 
-| Service | Address |
-|---|---|
-| Swagger UI | http://localhost:8080/swagger-ui/index.html |
-| Prometheus | http://localhost:9090 |
-| Grafana | http://localhost:3000 |
+## 📡 REST API Endpoints
 
-Grafana login credentials are configured through the project's environment settings.
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/api/auth/register` | Register a new user |
+| POST | `/api/files/upload` | Upload a file |
+| GET | `/api/files` | Retrieve user's files |
+| GET | `/api/files/{storageId}` | Download a file |
+| GET | `/api/files/{storageId}/verify` | Verify file integrity |
+| GET | `/api/files/{storageId}/backup/verify` | Verify backup integrity |
+| POST | `/api/files/{storageId}/restore` | Restore a file |
+| GET | `/api/files/versions` | Retrieve file version history |
 
-### 7. Stop the Application
+All protected endpoints require authentication.
 
-```bash
-docker compose down
-```
-
-This stops the containers without deleting the persistent database volume.
+For the complete API specification, use Swagger UI.
 
 ---
 
-## 📊 Monitoring and Observability
+## 📖 API Documentation
 
-CLOUDVAULT integrates Prometheus and Grafana to demonstrate application monitoring.
+Interactive API documentation is available through Swagger UI.
 
-### Prometheus
-- Collects Spring Boot application metrics.
-- Scrapes the Actuator Prometheus endpoint.
-- Tracks application availability and operational metrics.
-
-### Grafana
-- Visualizes collected application metrics.
-- Provides monitoring dashboards.
-- Helps observe application health and performance.
-
-Monitoring architecture:
+**Swagger UI:**
 
 ```text
-Spring Boot Application
-         |
-         v
-Spring Boot Actuator
-         |
-         v
-Prometheus
-         |
-         v
-Grafana Dashboard
+http://localhost:8080/swagger-ui/index.html
+```
+
+**OpenAPI JSON:**
+
+```text
+http://localhost:8080/v3/api-docs
 ```
 
 ---
 
-## 🧪 Automated Testing
+## 🔐 Security Architecture
 
-The project includes automated tests for core application functionality.
+CLOUDVAULT incorporates multiple security mechanisms:
 
-Testing areas include:
+- Authenticated access to protected endpoints.
+- BCrypt password hashing.
+- User-level file ownership validation.
+- Multi-user data isolation.
+- Private cloud storage buckets.
+- Environment-based credential configuration.
+- Database schema validation.
+- Production-oriented error handling.
 
-- File storage operations.
-- Backup-related functionality.
-- File integrity verification.
-- Authentication and authorization.
-- File ownership and access isolation.
+---
 
-Run the verification suite locally:
+## 🧪 Testing
 
-**Linux / macOS**
+The project includes automated tests using JUnit.
 
-```bash
-./mvnw clean verify
-```
-
-**Windows PowerShell**
+Run the Maven verification lifecycle on Windows:
 
 ```powershell
 .\mvnw.cmd clean verify
 ```
 
----
+The project also supports API testing through Postman.
 
-## ⚙️ Continuous Integration
+Key API operations include:
 
-CLOUDVAULT uses GitHub Actions for automated build and testing.
-
-### CI Workflow
-
-1. Checks out the repository.
-2. Configures Java 21.
-3. Enables Maven dependency caching.
-4. Builds the application.
-5. Executes automated tests.
-
-Every push to `main` and pull request targeting `main` triggers the configured workflow.
-
-**Latest CI Status**
-
-[![CLOUDVAULT CI](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
-
-[View GitHub Actions Workflow](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
-
----
-
-## 🎯 Engineering Concepts Demonstrated
-
-- Object-oriented programming with Java.
-- REST API development.
-- Backend application architecture.
-- Cloud object storage integration.
-- Database persistence and migrations.
-- Authentication and authorization.
+- User registration and authentication.
+- File upload and download.
 - File integrity verification.
-- Backup and recovery strategies.
-- Multi-user data isolation.
-- Containerization and orchestration.
-- Application monitoring and observability.
-- Automated testing.
-- Continuous integration.
+- Backup verification.
+- File version retrieval.
+- User-level access isolation.
 
 ---
 
-## 🚀 Future Enhancements
+## 🔄 Continuous Integration
+
+GitHub Actions is used for continuous integration.
+
+The workflow automates project validation whenever changes are pushed to the repository.
+
+**CI Workflow:**
+
+[View GitHub Actions](https://github.com/sahithikadimpati/CLOUDVAULT/actions)
+
+---
+
+## 💡 Engineering Concepts Demonstrated
+
+CLOUDVAULT demonstrates practical implementation of:
+
+- Object storage architecture.
+- REST API development.
+- Authentication and authorization.
+- Database persistence and migrations.
+- File integrity using cryptographic hashing.
+- Cloud backup strategies.
+- File version management.
+- Multi-user access isolation.
+- Docker-based deployment.
+- Automated testing and CI.
+
+---
+
+## 🔮 Future Enhancements
 
 Potential improvements include:
 
-- Role-based administrative dashboard.
-- Advanced file-sharing permissions.
-- Configurable backup scheduling.
-- Automated recovery testing.
-- Cloud storage usage analytics.
-- Rate limiting and advanced API security.
+- Role-based access control.
+- Pre-signed download URLs.
+- Configurable backup retention policies.
+- Scheduled backup verification.
+- Advanced audit logging.
+- Cloud deployment.
 - Distributed caching.
-- More comprehensive integration and load testing.
+- Advanced recovery automation.
 
 ---
 
 ## 👩‍💻 Author
 
-**Sahithi K**
+**Sahithi Kadimpati**
 
-B.Tech — Computer Science and Engineering
+B.Tech – Computer Science and Engineering
 
-GitHub: [@sahithikadimpati](https://github.com/sahithikadimpati)
+GitHub: [sahithikadimpati](https://github.com/sahithikadimpati)
 
----
-
-## 📌 Project Status
-
-CLOUDVAULT is an actively developed backend engineering project.
-
-The current implementation includes cloud file storage, automated backup, SHA-256 integrity verification, recovery functionality, user authentication, PostgreSQL persistence, Docker deployment, application monitoring, API documentation, and automated CI testing.
+Project Repository: [CLOUDVAULT](https://github.com/sahithikadimpati/CLOUDVAULT)
 
 ---
 
-**Built with Java, Spring Boot, PostgreSQL, Docker, and Cloud Infrastructure.**
+### Project Status
+
+**Core implementation completed.**
+
+CLOUDVAULT is an ongoing engineering project focused on secure cloud storage, backup management, file integrity, and reliable backend architecture.
