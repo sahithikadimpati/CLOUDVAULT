@@ -72,33 +72,28 @@ The project combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage,
 
 ## 🏗️ System Architecture
 
-```text
-                 CLIENT
-                   |
-                   v
-          Spring Boot Application
-                   |
-          Authentication & Security
-                   |
-          REST API Controllers
-                   |
-          Business Logic Services
-                   |
-          +--------+---------+
-          |                  |
-          v                  v
-     PostgreSQL        Cloud Storage
-     Database          (Backblaze B2)
-          |                  |
-          |             Primary Bucket
-          |                  |
-          |             Backup Bucket
-          |                  |
-          +--------+---------+
-                   |
-          Integrity Verification
-                   |
-             Recovery Service
+```mermaid
+flowchart TB
+    U["User / Client"]
+    SEC["Spring Security"]
+    API["Spring Boot REST API"]
+    CTRL["REST Controllers"]
+    SVC["Business Logic Services"]
+
+    DB[("PostgreSQL Database")]
+    B2P[("Backblaze B2 Primary Bucket")]
+    B2B[("Backblaze B2 Backup Bucket")]
+
+    U --> SEC
+    SEC --> API
+    API --> CTRL
+    CTRL --> SVC
+
+    SVC --> DB
+    SVC --> B2P
+    SVC --> B2B
+
+    B2P -. "Backup workflow" .-> B2B
 ```
 
 ### Main Components
@@ -109,6 +104,7 @@ The project combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage,
 - **PostgreSQL:** Stores file metadata and application data.
 - **Backblaze B2:** Provides cloud object storage.
 - **Docker:** Runs the application and database in containers.
+- **GitHub Actions:** Automates application builds and testing.
 
 ---
 
@@ -236,7 +232,7 @@ Every push to `main` and pull request targeting `main` triggers the workflow.
 
 CLOUDVAULT exposes REST APIs for application operations.
 
-When the application is running, the Swagger UI is available at:
+When the application is running, Swagger UI is available at:
 
 ```text
 http://localhost:8080/swagger-ui/index.html
