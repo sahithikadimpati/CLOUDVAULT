@@ -3,14 +3,18 @@ services:
     image: postgres:17
     container_name: cloudvault-postgres
     restart: unless-stopped
+
     environment:
       POSTGRES_DB: cloudvault_db
       POSTGRES_USER: ${CLOUDVAULT_DB_USERNAME}
       POSTGRES_PASSWORD: ${CLOUDVAULT_DB_PASSWORD}
+
     ports:
       - "5433:5432"
+
     volumes:
       - cloudvault_postgres_data:/var/lib/postgresql/data
+
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d cloudvault_db"]
       interval: 10s
@@ -21,19 +25,31 @@ services:
     build: .
     container_name: cloudvault-app
     restart: unless-stopped
+
     depends_on:
       postgres:
         condition: service_healthy
+
     ports:
       - "8080:8080"
+
     env_file:
       - .env
+
     environment:
-      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/cloudvault_db"
-      SPRING_JPA_HIBERNATE_DDL_AUTO: "validate"
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cloudvault_db
+      SPRING_JPA_HIBERNATE_DDL_AUTO: validate
       SPRING_FLYWAY_ENABLED: "true"
       SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
       SPRING_FLYWAY_BASELINE_VERSION: "1"
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
 
 volumes:
   cloudvault_postgres_data:

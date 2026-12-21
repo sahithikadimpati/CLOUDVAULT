@@ -1,11 +1,12 @@
 # CLOUDVAULT ☁️
+
 ### Secure Cloud Storage and Backup Management Platform
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-brightgreen)
 ![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)
 ![Docker](https://img.shields.io/badge/Containerization-Docker-2496ED)
-![CI](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)
+![GitHub Actions](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)
 
 CLOUDVAULT is a Java-based cloud storage and backup management platform designed to provide secure file storage, automated backup, data integrity verification, and recovery capabilities.
 
@@ -55,7 +56,7 @@ The project combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage,
 | Category | Technologies |
 |---|---|
 | Programming Language | Java 21 |
-| Backend Framework | Spring Boot |
+| Backend Framework | Spring Boot 4.0.10 |
 | Security | Spring Security |
 | Database | PostgreSQL |
 | ORM | Spring Data JPA, Hibernate |
@@ -74,26 +75,48 @@ The project combines Spring Boot, PostgreSQL, Backblaze B2 cloud object storage,
 
 ```mermaid
 flowchart TB
-    U["User / Client"]
-    SEC["Spring Security"]
-    API["Spring Boot REST API"]
-    CTRL["REST Controllers"]
-    SVC["Business Logic Services"]
+    USER["User / Client"]
 
-    DB[("PostgreSQL Database")]
-    B2P[("Backblaze B2 Primary Bucket")]
-    B2B[("Backblaze B2 Backup Bucket")]
+    subgraph APP["CLOUDVAULT — Spring Boot Application"]
+        API["REST API"]
+        SECURITY["Spring Security"]
+        AUTH["Authentication and Authorization"]
+        CONTROLLER["REST Controllers"]
+        STORAGE_SERVICE["File Storage Service"]
+        BACKUP_SERVICE["Backup and Recovery Service"]
+        INTEGRITY["SHA-256 Integrity Verification"]
+    end
 
-    U --> SEC
-    SEC --> API
-    API --> CTRL
-    CTRL --> SVC
+    subgraph DATABASE["Metadata Layer"]
+        DB[("PostgreSQL Database")]
+        FLYWAY["Flyway Migrations"]
+    end
 
-    SVC --> DB
-    SVC --> B2P
-    SVC --> B2B
+    subgraph CLOUD["Cloud Object Storage"]
+        PRIMARY[("Backblaze B2 Primary Bucket")]
+        BACKUP[("Backblaze B2 Backup Bucket")]
+    end
 
-    B2P -. "Backup workflow" .-> B2B
+    USER --> API
+    API --> SECURITY
+    SECURITY --> AUTH
+    SECURITY --> CONTROLLER
+
+    CONTROLLER --> STORAGE_SERVICE
+    CONTROLLER --> BACKUP_SERVICE
+
+    STORAGE_SERVICE --> DB
+    STORAGE_SERVICE --> PRIMARY
+    STORAGE_SERVICE --> INTEGRITY
+
+    BACKUP_SERVICE --> PRIMARY
+    BACKUP_SERVICE --> BACKUP
+    BACKUP_SERVICE --> DB
+
+    INTEGRITY --> PRIMARY
+    INTEGRITY --> BACKUP
+
+    FLYWAY --> DB
 ```
 
 ### Main Components
@@ -143,7 +166,7 @@ cd CLOUDVAULT
 
 Create a `.env` file in the project root.
 
-Configure the database and Backblaze B2 credentials using the environment variable names expected by the application.
+Configure the database and Backblaze B2 credentials using the environment variable names expected by `application.properties` and `docker-compose.yml`.
 
 Never commit `.env` or expose cloud credentials.
 
@@ -225,6 +248,8 @@ Every push to `main` and pull request targeting `main` triggers the workflow.
 **Latest CI status:**
 
 [![CLOUDVAULT CI](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
+
+[View GitHub Actions Workflow](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
 
 ---
 

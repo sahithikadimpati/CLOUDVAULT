@@ -97,15 +97,18 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        // Public registration endpoint
                         .requestMatchers(
-                                "/api/auth/register",
-                                "/swagger-ui/**",
-                                "/swagger-ui.html",
-                                "/v3/api-docs/**",
+                                "/api/auth/register"
+                        ).permitAll()
+
+                        // Public health endpoint for monitoring
+                        .requestMatchers(
                                 "/actuator/health",
                                 "/actuator/health/**"
                         ).permitAll()
 
+                        // Everything else requires authentication
                         .anyRequest().authenticated()
                 )
 

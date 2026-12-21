@@ -1,67 +1,69 @@
 -- =====================================================
 -- CLOUDVAULT V1
--- Database-Level File Version Uniqueness
+-- Initial Database Schema
 -- =====================================================
 
--- 1. Add normalized filename column.
-ALTER TABLE files
-    ADD COLUMN normalized_filename VARCHAR(255);
+-- 1. User accounts
+CREATE TABLE cloudvault_users (
+                                  id UUID NOT NULL,
+                                  created_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
+                                  email VARCHAR(150) NOT NULL,
+                                  enabled BOOLEAN NOT NULL,
+                                  password_hash VARCHAR(100) NOT NULL,
+                                  role VARCHAR(20) NOT NULL,
+                                  username VARCHAR(50) NOT NULL,
 
--- 2. Populate normalized filenames for existing records.
-UPDATE files
-SET normalized_filename = LOWER(original_filename);
+                                  CONSTRAINT pk_cloudvault_users PRIMARY KEY (id),
+                                  CONSTRAINT uk_cloudvault_users_username UNIQUE (username),
+                                  CONSTRAINT uk_cloudvault_users_email UNIQUE (email),
+                                  CONSTRAINT chk_cloudvault_users_role
+                                      CHECK (role IN ('ADMIN', 'USER'))
+);
 
--- 3. Backfill missing version numbers, if any.
-WITH existing_max AS (
-    SELECT
-        owner_id,
-        LOWER(original_filename) AS filename,
-        COALESCE(MAX(version_number), 0) AS max_version
-    FROM files
-    WHERE version_number IS NOT NULL
-    GROUP BY owner_id, LOWER(original_filename)
-),
-     missing_versions AS (
-         SELECT
-             id,
-             owner_id,
-             LOWER(original_filename) AS filename,
-             ROW_NUMBER() OVER (
-            PARTITION BY owner_id, LOWER(original_filename)
-            ORDER BY uploaded_at, id
-        ) AS row_number
-         FROM files
-         WHERE version_number IS NULL
-     ),
-     numbered_versions AS (
-         SELECT
-             m.id,
-             COALESCE(e.max_version, 0) + m.row_number AS new_version
-         FROM missing_versions m
-                  LEFT JOIN existing_max e
-                            ON e.owner_id = m.owner_id
-                                AND e.filename = m.filename
-     )
-UPDATE files f
-SET version_number = n.new_version
-    FROM numbered_versions n
-WHERE f.id = n.id;
+-- 2. File metadata
+CREATE TABLE files (
+                       id UUID NOT NULL,
+                       content_type VARCHAR(255),
+                       file_size BIGINT,
+                       normalized_filename VARCHAR(255) NOT NULL,
+                       original_filename VARCHAR(255) NOT NULL,
+                       sha256_hash VARCHAR(255),
+                       storage_id VARCHAR(255) NOT NULL,
+                       uploaded_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
+                       version_number INTEGER NOT NULL,
+                       owner_id UUID NOT NULL,
 
--- 4. Enforce NOT NULL constraints.
-ALTER TABLE files
-    ALTER COLUMN normalized_filename SET NOT NULL;
+                       CONSTRAINT pk_files PRIMARY KEY (id),
 
-ALTER TABLE files
-    ALTER COLUMN version_number SET NOT NULL;
+                       CONSTRAINT uk_files_storage_id
+                           UNIQUE (storage_id),
 
-ALTER TABLE files
-    ALTER COLUMN owner_id SET NOT NULL;
+                       CONSTRAINT uk_files_owner_filename_version
+                           UNIQUE (
+                                   owner_id,
+                                   normalized_filename,
+                                   version_number
+                               ),
 
--- 5. Enforce database-level version uniqueness.
-ALTER TABLE files
-    ADD CONSTRAINT uk_files_owner_filename_version
-        UNIQUE (
-                owner_id,
-                normalized_filename,
-                version_number
-            );
+                       CONSTRAINT fk_files_owner
+                           FOREIGN KEY (owner_id)
+                               REFERENCES cloudvault_users(id)
+);
+
+-- 3. Backup metadata
+CREATE TABLE file_backups (
+                              id UUID NOT NULL,
+                              backup_storage_id VARCHAR(255) NOT NULL,
+                              created_at TIMESTAMP(6) WITHOUT TIME ZONE NOT NULL,
+                              original_storage_id VARCHAR(255) NOT NULL,
+                              sha256_hash VARCHAR(64) NOT NULL,
+                              status VARCHAR(255) NOT NULL,
+
+                              CONSTRAINT pk_file_backups PRIMARY KEY (id),
+
+                              CONSTRAINT uk_file_backups_backup_storage
+                                  UNIQUE (backup_storage_id),
+
+                              CONSTRAINT uk_file_backups_original_storage
+                                  UNIQUE (original_storage_id)
+);

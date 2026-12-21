@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -28,13 +29,9 @@ public class GlobalExceptionHandler {
         logger.warn("Request rejected: {} - {}",
                 status.value(), exception.getReason());
 
-        String error;
-
-        if (status instanceof HttpStatus httpStatus) {
-            error = httpStatus.getReasonPhrase();
-        } else {
-            error = "Request Failed";
-        }
+        String error = status instanceof HttpStatus httpStatus
+                ? httpStatus.getReasonPhrase()
+                : "Request Failed";
 
         return ResponseEntity
                 .status(status)
@@ -45,6 +42,22 @@ public class GlobalExceptionHandler {
                         "message", exception.getReason() != null
                                 ? exception.getReason()
                                 : error
+                ));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> handleResourceNotFound(
+            NoResourceFoundException exception) {
+
+        logger.warn("Resource not found: {}", exception.getResourcePath());
+
+        return ResponseEntity
+                .status(HttpStatus.NOT_FOUND)
+                .body(Map.of(
+                        "timestamp", LocalDateTime.now().toString(),
+                        "status", 404,
+                        "error", "Not Found",
+                        "message", "The requested resource was not found."
                 ));
     }
 
