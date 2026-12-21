@@ -1,0 +1,7 @@
+.git
+.idea
+.vscode
+.env
+*.iml
+target/*
+!target/cloudvault-0.0.1-SNAPSHOT.jar
