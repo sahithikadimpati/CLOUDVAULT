@@ -24,6 +24,9 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
@@ -50,7 +53,8 @@ public class SecurityConfig {
     @Bean
     public UserDetailsService userDetailsService(
             UserAccountRepository userRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder
+    ) {
 
         String normalizedAdminUsername =
                 adminUsername.trim().toLowerCase(Locale.ROOT);
@@ -90,7 +94,8 @@ public class SecurityConfig {
     @Bean
     public DaoAuthenticationProvider authenticationProvider(
             UserDetailsService userDetailsService,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder
+    ) {
 
         DaoAuthenticationProvider provider =
                 new DaoAuthenticationProvider(userDetailsService);
@@ -101,10 +106,30 @@ public class SecurityConfig {
     }
 
     @Bean
+    public JwtAuthenticationConverter jwtAuthenticationConverter() {
+
+        JwtGrantedAuthoritiesConverter authoritiesConverter =
+                new JwtGrantedAuthoritiesConverter();
+
+        authoritiesConverter.setAuthoritiesClaimName("roles");
+        authoritiesConverter.setAuthorityPrefix("ROLE_");
+
+        JwtAuthenticationConverter converter =
+                new JwtAuthenticationConverter();
+
+        converter.setJwtGrantedAuthoritiesConverter(
+                authoritiesConverter
+        );
+
+        return converter;
+    }
+
+    @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            DaoAuthenticationProvider authenticationProvider)
-            throws Exception {
+            DaoAuthenticationProvider authenticationProvider,
+            JwtAuthenticationConverter jwtAuthenticationConverter
+    ) throws Exception {
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -125,7 +150,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         .requestMatchers(
-                                "/api/auth/register"
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/refresh",
+                                "/api/auth/logout"
                         ).permitAll()
 
                         .requestMatchers(
@@ -158,8 +186,7 @@ public class SecurityConfig {
                                     );
 
                                     response.getWriter().write(
-                                            "{\"timestamp\":\""
-                                                    + Instant.now()
+                                            "{\"timestamp\":\"" + Instant.now()
                                                     + "\",\"status\":401,"
                                                     + "\"error\":\"Unauthorized\","
                                                     + "\"message\":\"Authentication is required\"}"
@@ -179,8 +206,7 @@ public class SecurityConfig {
                                     );
 
                                     response.getWriter().write(
-                                            "{\"timestamp\":\""
-                                                    + Instant.now()
+                                            "{\"timestamp\":\"" + Instant.now()
                                                     + "\",\"status\":403,"
                                                     + "\"error\":\"Forbidden\","
                                                     + "\"message\":\"You do not have permission to access this resource\"}"
@@ -189,7 +215,17 @@ public class SecurityConfig {
                         )
                 )
 
-                .httpBasic(Customizer.withDefaults());
+                // Preserve admin HTTP Basic authentication.
+                .httpBasic(Customizer.withDefaults())
+
+                // Enable JWT Bearer authentication.
+                .oauth2ResourceServer(oauth2 ->
+                        oauth2.jwt(jwt ->
+                                jwt.jwtAuthenticationConverter(
+                                        jwtAuthenticationConverter
+                                )
+                        )
+                );
 
         return http.build();
     }

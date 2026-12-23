@@ -18,6 +18,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 
@@ -54,6 +55,9 @@ public class FileController {
     private final BackupService backupService;
     private final FileMetadataRepository fileMetadataRepository;
     private final UserAccountRepository userAccountRepository;
+
+    @Value("${cloudvault.recovery.simulation.enabled:false}")
+    private boolean recoverySimulationEnabled;
 
     public FileController(
             FileStorageService storageService,
@@ -386,6 +390,71 @@ public class FileController {
     }
 
     // ==========================================
+    // SIMULATE PRIMARY STORAGE FAILURE
+    // ==========================================
+
+    @Operation(
+            summary = "Simulate primary storage failure",
+            description = """
+                    Simulates primary storage loss for an authenticated user's file.
+                    Deletes only the primary cloud object. The backup object and
+                    database metadata are preserved for recovery testing.
+                    This operation must be explicitly enabled through configuration.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Primary storage loss simulated"),
+            @ApiResponse(responseCode = "400", description = "Invalid storage ID"),
+            @ApiResponse(responseCode = "403", description = "Simulation is disabled"),
+            @ApiResponse(responseCode = "404", description = "File not found or primary object unavailable")
+    })
+    @PostMapping("/{storageId}/simulate-primary-loss")
+    public ResponseEntity<Map<String, Object>> simulatePrimaryLoss(
+            @Parameter(description = "UUID of the stored file", required = true)
+            @PathVariable String storageId,
+            Authentication authentication) {
+
+        if (!recoverySimulationEnabled) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN).body(
+                    Map.of(
+                            "status", "SIMULATION_DISABLED",
+                            "message", "Recovery simulation is disabled"
+                    )
+            );
+        }
+
+        if (!isValidStorageId(storageId)) {
+            return ResponseEntity.badRequest().body(
+                    Map.of(
+                            "status", "INVALID_ID",
+                            "message", "Invalid storage ID"
+                    )
+            );
+        }
+
+        requireOwnedFile(storageId, authentication);
+
+        if (!storageService.fileExists(storageId)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                    Map.of(
+                            "status", "PRIMARY_ALREADY_MISSING",
+                            "message", "Primary file is already unavailable"
+                    )
+            );
+        }
+
+        storageService.deleteStoredFile(storageId);
+
+        return ResponseEntity.ok(Map.of(
+                "status", "PRIMARY_LOSS_SIMULATED",
+                "storageId", storageId,
+                "primaryAvailable", false,
+                "backupPreserved", true,
+                "message", "Primary object deleted. Backup and metadata preserved."
+        ));
+    }
+
+    // ==========================================
     // RESTORE FILE FROM CLOUD BACKUP
     // ==========================================
 
@@ -406,7 +475,7 @@ public class FileController {
     })
     @PostMapping("/{storageId}/restore")
     public ResponseEntity<Map<String, Object>> restoreFile(
-            @Parameter(description = "UUID of the original stored file", required = true)
+            @Parameter(description = "UUID of the stored file", required = true)
             @PathVariable String storageId,
             Authentication authentication)
             throws IOException, NoSuchAlgorithmException {

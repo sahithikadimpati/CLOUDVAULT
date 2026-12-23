@@ -2,18 +2,18 @@
 
 ### Secure Cloud Storage and Backup Management Platform
 
-[![Java](https://img.shields.io/badge/Java-21-orange)](https://www.oracle.com/java/)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.0.10-brightgreen)](https://spring.io/projects/spring-boot)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)](https://www.postgresql.org/)
-[![Docker](https://img.shields.io/badge/Container-Docker-blue)](https://www.docker.com/)
-[![Storage](https://img.shields.io/badge/Storage-Backblaze%20B2-red)](https://www.backblaze.com/cloud-storage)
+![Java](https://img.shields.io/badge/Java-21-orange)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.4-brightgreen)
+![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL-blue)
+![Docker](https://img.shields.io/badge/Container-Docker-blue)
+![Backblaze B2](https://img.shields.io/badge/Storage-Backblaze%20B2-red)
 [![CI](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml/badge.svg)](https://github.com/sahithikadimpati/CLOUDVAULT/actions/workflows/ci.yml)
 
 CLOUDVAULT is a secure cloud storage and backup management platform built using Java and Spring Boot.
 
 It enables authenticated users to upload, store, retrieve, and manage files while maintaining backup copies in separate cloud storage buckets.
 
-The platform incorporates file integrity verification, backup verification, version management, user-level access isolation, and containerized deployment.
+The platform combines cloud object storage, automated backup management, SHA-256 integrity verification, file versioning, authentication, and disaster recovery capabilities.
 
 ---
 
@@ -24,20 +24,23 @@ The platform incorporates file integrity verification, backup verification, vers
 - Store files using Backblaze B2.
 - Download previously uploaded files.
 - Maintain file metadata in PostgreSQL.
+- Support authenticated file access.
 
-### 2. Automated Backup
+### 2. Automated Cloud Backup
 - Automatically create backup copies of uploaded files.
 - Maintain separate primary and backup storage buckets.
 - Track backup metadata and availability.
+- Verify backup integrity independently.
 
 ### 3. File Integrity Verification
-- Generate SHA-256 checksums.
-- Verify file integrity.
-- Detect changes through checksum comparison.
+- Generate SHA-256 cryptographic checksums.
+- Verify uploaded file integrity.
+- Detect file corruption or unexpected changes through checksum comparison.
 - Verify backup file integrity.
 
 ### 4. Backup Recovery
 - Restore files using available backup copies.
+- Recover files after primary storage loss.
 - Maintain backup status information.
 - Support recovery operations through REST APIs.
 
@@ -47,20 +50,31 @@ The platform incorporates file integrity verification, backup verification, vers
 - Track version information using database metadata.
 
 ### 6. Authentication and Security
-- Spring Security authentication.
-- HTTP Basic Authentication.
+- Spring Security integration.
+- JWT-based access authentication.
+- HTTP Basic Authentication support.
 - BCrypt password hashing.
-- User-specific file ownership.
+- Persistent refresh tokens.
+- Refresh-token rotation and reuse detection.
+- Logout and token revocation.
+- User-specific file ownership validation.
 - Multi-user data isolation.
 - Protected API endpoints.
 
-### 7. Containerized Deployment
+### 7. API Protection
+- Configurable API rate limiting.
+- Centralized exception handling.
+- Structured authentication and authorization responses.
+- Production-oriented error handling.
+
+### 8. Containerized Deployment
 - Docker-based application deployment.
 - Docker Compose orchestration.
 - PostgreSQL container with persistent storage.
 - Application health checks.
+- Separate production configuration.
 
-### 8. API Documentation
+### 9. API Documentation
 - Interactive Swagger UI.
 - OpenAPI documentation.
 - Documented REST endpoints.
@@ -71,43 +85,55 @@ The platform incorporates file integrity verification, backup verification, vers
 
 ```mermaid
 flowchart TB
-    U[Client / Postman]
-    S[Spring Security]
-    A[Spring Boot REST API]
+    U["User / Postman Client"]
 
-    subgraph Application Layer
-        FC[File Controller]
-        AC[Authentication Controller]
-        FS[File Storage Service]
-        BS[Backup Service]
-        IV[Integrity Verification]
-        VS[Version Management]
+    subgraph APP["CLOUDVAULT - Spring Boot Application"]
+        SEC["Spring Security"]
+        JWT["JWT Authentication"]
+        RL["Rate Limiting"]
+        FC["REST Controllers"]
+
+        FS["File Storage Service"]
+        BS["Backup Service"]
+        IV["Integrity Verification"]
+        RS["Recovery and Restore"]
+        VS["Version Management"]
     end
 
-    DB[(PostgreSQL)]
-    P[(Backblaze B2 Primary Bucket)]
-    B[(Backblaze B2 Backup Bucket)]
+    subgraph DATA["Data Layer"]
+        DB[("PostgreSQL Database")]
+    end
 
-    U --> S
-    S --> A
-    A --> FC
-    A --> AC
+    subgraph CLOUD["Backblaze B2 Cloud Storage"]
+        P[("Primary Storage Bucket")]
+        B[("Backup Storage Bucket")]
+    end
+
+    U --> SEC
+    SEC --> JWT
+    JWT --> RL
+    RL --> FC
 
     FC --> FS
     FC --> BS
     FC --> IV
+    FC --> RS
     FC --> VS
 
     FS --> P
+    FS --> DB
+
     BS --> P
     BS --> B
+    BS --> DB
+
     IV --> P
     IV --> B
 
-    FC --> DB
-    AC --> DB
-    FS --> DB
-    BS --> DB
+    RS --> B
+    RS --> P
+    RS --> DB
+
     VS --> DB
 ```
 
@@ -117,15 +143,17 @@ flowchart TB
 |---|---|
 | Spring Boot | Backend application framework |
 | Spring Security | Authentication and authorization |
+| JWT | Access-token authentication |
 | PostgreSQL | User accounts and file metadata |
 | Backblaze B2 | Cloud object storage |
 | Primary Bucket | Main file storage |
 | Backup Bucket | Backup file storage |
+| SHA-256 | File integrity verification |
 | Docker | Application containerization |
 | Docker Compose | Multi-container orchestration |
 | Flyway | Database schema migrations |
 | SpringDoc OpenAPI | API documentation |
-| Spring Boot Actuator | Application health endpoints |
+| Spring Boot Actuator | Application health monitoring |
 
 ---
 
@@ -134,8 +162,10 @@ flowchart TB
 | Category | Technology |
 |---|---|
 | Programming Language | Java 21 |
-| Backend Framework | Spring Boot 4 |
+| Backend Framework | Spring Boot 4.1.4 |
 | Security | Spring Security |
+| Authentication | JWT |
+| Password Hashing | BCrypt |
 | Database | PostgreSQL |
 | ORM | Spring Data JPA / Hibernate |
 | Database Migrations | Flyway |
@@ -199,7 +229,8 @@ cloudvault/
 - Java 21
 - Docker Desktop
 - Git
-- Backblaze B2 account and configured storage buckets
+- Backblaze B2 account
+- Configured primary and backup storage buckets
 
 ### 1. Clone the Repository
 
@@ -207,31 +238,33 @@ cloudvault/
 git clone https://github.com/sahithikadimpati/CLOUDVAULT.git
 ```
 
+### 2. Navigate to the Project
+
 ```bash
 cd CLOUDVAULT
 ```
 
-### 2. Configure Environment Variables
+### 3. Configure Environment Variables
 
 Create a `.env` file in the project root.
 
-Configure the required database credentials and Backblaze B2 access credentials according to the environment variable names used in the application configuration.
+Configure the required database credentials, JWT secret, and Backblaze B2 access credentials according to the environment variable names used in the application configuration.
 
-**Important:** Never commit `.env` or cloud access credentials to GitHub.
+**Security:** Never commit `.env` files, passwords, JWT secrets, or cloud access credentials to GitHub.
 
-### 3. Start the Application
+### 4. Start the Application
 
 ```bash
 docker compose up -d --build
 ```
 
-### 4. Check Container Status
+### 5. Check Container Status
 
 ```bash
 docker compose ps
 ```
 
-### 5. Check Application Health
+### 6. Check Application Health
 
 Open:
 
@@ -254,23 +287,29 @@ A successful response should report:
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/auth/register` | Register a new user |
+| POST | `/api/auth/login` | Authenticate a user |
+| POST | `/api/auth/refresh` | Refresh an access token |
+| POST | `/api/auth/logout` | Logout and revoke refresh tokens |
 | POST | `/api/files/upload` | Upload a file |
 | GET | `/api/files` | Retrieve user's files |
 | GET | `/api/files/{storageId}` | Download a file |
 | GET | `/api/files/{storageId}/verify` | Verify file integrity |
 | GET | `/api/files/{storageId}/backup/verify` | Verify backup integrity |
-| POST | `/api/files/{storageId}/restore` | Restore a file |
+| POST | `/api/files/{storageId}/restore` | Restore a file from backup |
+| POST | `/api/files/{storageId}/simulate-primary-loss` | Simulate primary storage loss for recovery testing |
 | GET | `/api/files/versions` | Retrieve file version history |
 
-All protected endpoints require authentication.
+All protected endpoints require appropriate authentication and authorization.
 
-For the complete API specification, use Swagger UI.
+The primary-loss simulation endpoint is intended for controlled recovery testing and should remain disabled in production environments.
+
+For the complete API specification, refer to Swagger UI.
 
 ---
 
 ## 📖 API Documentation
 
-Interactive API documentation is available through Swagger UI.
+CLOUDVAULT provides interactive API documentation through SpringDoc OpenAPI.
 
 **Swagger UI:**
 
@@ -284,20 +323,26 @@ http://localhost:8080/swagger-ui/index.html
 http://localhost:8080/v3/api-docs
 ```
 
+Swagger UI allows developers to explore available endpoints, inspect request and response structures, and execute API operations.
+
 ---
 
 ## 🔐 Security Architecture
 
 CLOUDVAULT incorporates multiple security mechanisms:
 
-- Authenticated access to protected endpoints.
+- JWT-based access authentication.
+- Persistent refresh-token management.
+- Refresh-token rotation and reuse detection.
 - BCrypt password hashing.
 - User-level file ownership validation.
 - Multi-user data isolation.
+- Protected REST endpoints.
+- Configurable API rate limiting.
 - Private cloud storage buckets.
 - Environment-based credential configuration.
 - Database schema validation.
-- Production-oriented error handling.
+- Centralized exception handling.
 
 ---
 
@@ -305,30 +350,34 @@ CLOUDVAULT incorporates multiple security mechanisms:
 
 The project includes automated tests using JUnit.
 
-Run the Maven verification lifecycle on Windows:
+Run the complete Maven verification lifecycle on Windows:
 
 ```powershell
 .\mvnw.cmd clean verify
 ```
 
-The project also supports API testing through Postman.
+API functionality can also be tested using Postman.
 
-Key API operations include:
+Important operations to test include:
 
 - User registration and authentication.
+- JWT access and refresh-token operations.
 - File upload and download.
+- Automatic cloud backup.
 - File integrity verification.
-- Backup verification.
+- Backup integrity verification.
+- File restoration.
 - File version retrieval.
 - User-level access isolation.
+- Authentication and rate-limit enforcement.
 
 ---
 
 ## 🔄 Continuous Integration
 
-GitHub Actions is used for continuous integration.
+CLOUDVAULT uses GitHub Actions for continuous integration.
 
-The workflow automates project validation whenever changes are pushed to the repository.
+The CI workflow automates project validation when changes are pushed to the repository.
 
 **CI Workflow:**
 
@@ -340,16 +389,19 @@ The workflow automates project validation whenever changes are pushed to the rep
 
 CLOUDVAULT demonstrates practical implementation of:
 
-- Object storage architecture.
-- REST API development.
+- Cloud object storage architecture.
+- RESTful API development.
 - Authentication and authorization.
-- Database persistence and migrations.
-- File integrity using cryptographic hashing.
-- Cloud backup strategies.
+- JWT and refresh-token lifecycle management.
+- Database persistence and schema migrations.
+- Cryptographic file integrity verification.
+- Automated cloud backup strategies.
+- Disaster recovery and restoration.
 - File version management.
 - Multi-user access isolation.
+- API rate limiting.
 - Docker-based deployment.
-- Automated testing and CI.
+- Automated testing and continuous integration.
 
 ---
 
@@ -357,14 +409,14 @@ CLOUDVAULT demonstrates practical implementation of:
 
 Potential improvements include:
 
-- Role-based access control.
 - Pre-signed download URLs.
 - Configurable backup retention policies.
 - Scheduled backup verification.
 - Advanced audit logging.
 - Cloud deployment.
 - Distributed caching.
-- Advanced recovery automation.
+- Advanced monitoring and observability.
+- Additional recovery automation.
 
 ---
 
@@ -384,4 +436,4 @@ Project Repository: [CLOUDVAULT](https://github.com/sahithikadimpati/CLOUDVAULT)
 
 **Core implementation completed.**
 
-CLOUDVAULT is an ongoing engineering project focused on secure cloud storage, backup management, file integrity, and reliable backend architecture.
+CLOUDVAULT is an engineering project focused on secure cloud storage, automated backup management, file integrity verification, authentication, and reliable backend recovery architecture.

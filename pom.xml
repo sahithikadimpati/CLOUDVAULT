@@ -23,7 +23,6 @@
 		<aws.java.sdk.version>2.60.4</aws.java.sdk.version>
 	</properties>
 
-	<!-- AWS SDK Dependency Management -->
 	<dependencyManagement>
 		<dependencies>
 			<dependency>
@@ -50,7 +49,6 @@
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
 
-		<!-- PostgreSQL JDBC Security Update -->
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
@@ -79,6 +77,12 @@
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+
+		<!-- JWT / OAuth2 Resource Server -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-security-oauth2-resource-server</artifactId>
 		</dependency>
 
 		<!-- Backblaze B2 / S3 Compatible Storage -->
@@ -127,14 +131,12 @@
 			<scope>test</scope>
 		</dependency>
 
-		<!-- Isolated Integration Test Database -->
 		<dependency>
 			<groupId>com.h2database</groupId>
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
 
-		<!-- Spring Boot 4 MVC Integration Testing -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-webmvc-test</artifactId>
@@ -145,13 +147,10 @@
 
 	<build>
 		<plugins>
-
-			<!-- Spring Boot Maven Plugin -->
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
-
 		</plugins>
 	</build>
 
