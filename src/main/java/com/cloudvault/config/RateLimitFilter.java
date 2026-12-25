@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final int REGISTRATION_LIMIT = 5;
+    private static final int LOGIN_LIMIT = 10;
     private static final int API_LIMIT = 120;
 
     private final boolean enabled;
@@ -75,22 +76,34 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
         String clientIp = request.getRemoteAddr();
 
-        boolean registrationRequest =
-                requestPath.equals("/api/auth/register");
+        int limit;
+        String bucketKey;
 
-        String bucketKey = registrationRequest
-                ? "REGISTER:" + clientIp
-                : "API:" + clientIp;
+        if (requestPath.equals("/api/auth/register")) {
 
-        int limit = registrationRequest
-                ? REGISTRATION_LIMIT
-                : API_LIMIT;
+            limit = REGISTRATION_LIMIT;
+            bucketKey = "REGISTER:" + clientIp;
+
+        } else if (requestPath.equals("/api/auth/login")) {
+
+            limit = LOGIN_LIMIT;
+            bucketKey = "LOGIN:" + clientIp;
+
+        } else {
+
+            limit = API_LIMIT;
+            bucketKey = "API:" + clientIp;
+        }
 
         Bucket bucket = resolveBucket(bucketKey, limit);
 
-        ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
+        ConsumptionProbe probe =
+                bucket.tryConsumeAndReturnRemaining(1);
 
-        response.setHeader("X-RateLimit-Limit", String.valueOf(limit));
+        response.setHeader(
+                "X-RateLimit-Limit",
+                String.valueOf(limit)
+        );
 
         if (probe.isConsumed()) {
 
@@ -111,6 +124,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         );
 
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
 
         response.setHeader(

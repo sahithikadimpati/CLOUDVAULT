@@ -9,12 +9,17 @@ import org.springframework.context.annotation.Configuration;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
+import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -26,9 +31,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
-
-import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 import java.time.Instant;
 import java.util.Locale;
@@ -131,8 +133,42 @@ public class SecurityConfig {
             JwtAuthenticationConverter jwtAuthenticationConverter
     ) throws Exception {
 
+        RequestMatcher basicAuthenticationCsrfMatcher = request -> {
+
+            String method = request.getMethod();
+
+            boolean unsafeMethod =
+                    !HttpMethod.GET.matches(method)
+                            && !HttpMethod.HEAD.matches(method)
+                            && !HttpMethod.OPTIONS.matches(method)
+                            && !HttpMethod.TRACE.matches(method);
+
+            String authorization =
+                    request.getHeader("Authorization");
+
+            boolean usesBasicAuthentication =
+                    authorization != null
+                            && authorization.regionMatches(
+                            true, 0, "Basic ", 0, 6
+                    );
+
+            return unsafeMethod && usesBasicAuthentication;
+        };
+
+        CookieCsrfTokenRepository csrfTokenRepository =
+                CookieCsrfTokenRepository.withHttpOnlyFalse();
+
+        CsrfTokenRequestAttributeHandler csrfRequestHandler =
+                new CsrfTokenRequestAttributeHandler();
+
         http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(csrf -> csrf
+                        .csrfTokenRepository(csrfTokenRepository)
+                        .csrfTokenRequestHandler(csrfRequestHandler)
+                        .requireCsrfProtectionMatcher(
+                                basicAuthenticationCsrfMatcher
+                        )
+                )
 
                 .authenticationProvider(authenticationProvider)
 
@@ -153,7 +189,8 @@ public class SecurityConfig {
                                 "/api/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/refresh",
-                                "/api/auth/logout"
+                                "/api/auth/logout",
+                                "/api/csrf"
                         ).permitAll()
 
                         .requestMatchers(
@@ -215,10 +252,8 @@ public class SecurityConfig {
                         )
                 )
 
-                // Preserve admin HTTP Basic authentication.
                 .httpBasic(Customizer.withDefaults())
 
-                // Enable JWT Bearer authentication.
                 .oauth2ResourceServer(oauth2 ->
                         oauth2.jwt(jwt ->
                                 jwt.jwtAuthenticationConverter(
