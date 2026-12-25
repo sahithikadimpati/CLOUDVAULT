@@ -63,6 +63,7 @@ The platform combines cloud object storage, automated backup management, SHA-256
 
 ### 7. API Protection
 - Configurable API rate limiting.
+- Selective CSRF protection for Basic Authentication requests.
 - Centralized exception handling.
 - Structured authentication and authorization responses.
 - Production-oriented error handling.
@@ -290,6 +291,7 @@ A successful response should report:
 | POST | `/api/auth/login` | Authenticate a user |
 | POST | `/api/auth/refresh` | Refresh an access token |
 | POST | `/api/auth/logout` | Logout and revoke refresh tokens |
+| GET | `/api/csrf` | Retrieve CSRF token information |
 | POST | `/api/files/upload` | Upload a file |
 | GET | `/api/files` | Retrieve user's files |
 | GET | `/api/files/{storageId}` | Download a file |
@@ -344,6 +346,16 @@ CLOUDVAULT incorporates multiple security mechanisms:
 - Database schema validation.
 - Centralized exception handling.
 
+### CSRF Protection
+
+CLOUDVAULT implements selective Cross-Site Request Forgery (CSRF) protection:
+
+- CSRF tokens are provided through the `/api/csrf` endpoint.
+- Tokens are stored in the `XSRF-TOKEN` cookie.
+- Basic Authentication requests that modify server state must include the `X-XSRF-TOKEN` header.
+- JWT Bearer authentication requests do not require CSRF tokens under the configured security rules.
+- This mechanism provides additional protection against cross-site request forgery in browser-based authentication scenarios.
+
 ---
 
 ## 🧪 Testing
@@ -358,7 +370,7 @@ Run the complete Maven verification lifecycle on Windows:
 
 API functionality can also be tested using Postman.
 
-Important operations to test include:
+Important operations include:
 
 - User registration and authentication.
 - JWT access and refresh-token operations.
@@ -400,6 +412,7 @@ CLOUDVAULT demonstrates practical implementation of:
 - File version management.
 - Multi-user access isolation.
 - API rate limiting.
+- CSRF protection.
 - Docker-based deployment.
 - Automated testing and continuous integration.
 
