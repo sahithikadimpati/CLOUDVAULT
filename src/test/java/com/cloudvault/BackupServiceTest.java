@@ -101,6 +101,62 @@ class BackupServiceTest {
     }
 
     @Test
+    void shouldReplaceExistingBackupAndDeleteOnlyPreviousBackup() {
+
+        String oldBackupId = "previous-valid-backup";
+
+        BackupMetadata existing = new BackupMetadata(
+                storageId,
+                oldBackupId,
+                originalHash
+        );
+
+        when(repository.findByOriginalStorageId(storageId))
+                .thenReturn(Optional.of(existing));
+
+        when(cloudStorage.backupFileExists(anyString()))
+                .thenReturn(true);
+
+        when(cloudStorage.downloadBackupFile(anyString()))
+                .thenReturn(fileContent);
+
+        when(repository.save(any(BackupMetadata.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        BackupMetadata result = backupService.createBackup(
+                storageId,
+                originalHash
+        );
+
+        assertNotNull(result);
+
+        assertSame(existing, result);
+
+        assertNotEquals(
+                oldBackupId,
+                result.getBackupStorageId()
+        );
+
+        assertEquals(
+                originalHash,
+                result.getSha256Hash()
+        );
+
+        assertEquals(
+                "AVAILABLE",
+                result.getStatus()
+        );
+
+        verify(cloudStorage).deleteBackup(oldBackupId);
+
+        verify(cloudStorage, never()).deleteBackup(
+                result.getBackupStorageId()
+        );
+
+        verify(repository).save(existing);
+    }
+
+    @Test
     void shouldRejectBackupWhenCloudObjectIsMissing() {
 
         when(cloudStorage.backupFileExists(anyString()))

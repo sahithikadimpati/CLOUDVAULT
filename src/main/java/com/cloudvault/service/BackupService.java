@@ -50,6 +50,11 @@ public class BackupService {
         Optional<BackupMetadata> existingBackup =
                 repository.findByOriginalStorageId(originalStorageId);
 
+        // Capture the old ID BEFORE modifying existing metadata.
+        String previousBackupId = existingBackup
+                .map(BackupMetadata::getBackupStorageId)
+                .orElse(null);
+
         String temporaryBackupId = UUID.randomUUID().toString();
 
         boolean temporaryBackupCreated = false;
@@ -101,10 +106,6 @@ public class BackupService {
 
             BackupMetadata savedMetadata =
                     repository.save(metadata);
-
-            String previousBackupId = existingBackup
-                    .map(BackupMetadata::getBackupStorageId)
-                    .orElse(null);
 
             registerBackupCleanup(
                     temporaryBackupId,
